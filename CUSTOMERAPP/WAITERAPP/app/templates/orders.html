@@ -1,0 +1,110 @@
+{% extends 'base.html' %}
+{% block title %}Active Orders — RMS(OT) Waiter{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <h2 class="page-title">
+        <i class="fas fa-receipt" style="color:var(--accent);"></i>Orders
+    </h2>
+    <a href="{{ url_for('waiter.new_order') }}" class="btn btn-primary">
+        <i class="fas fa-plus"></i> New Order
+    </a>
+</div>
+
+<!-- Status Filter -->
+<div class="section-filter" id="statusFilter">
+    <button class="filter-btn active" data-status="active" onclick="filterOrders('active', this)">
+        <i class="fas fa-fire"></i> Active
+    </button>
+    <button class="filter-btn" data-status="pending" onclick="filterOrders('pending', this)">
+        <i class="fas fa-clock"></i> Pending
+    </button>
+    <button class="filter-btn" data-status="preparing" onclick="filterOrders('preparing', this)">
+        <i class="fas fa-fire-burner"></i> Preparing
+    </button>
+    <button class="filter-btn" data-status="ready" onclick="filterOrders('ready', this)">
+        <i class="fas fa-check-circle"></i> Ready
+    </button>
+    <button class="filter-btn" data-status="delivered" onclick="filterOrders('delivered', this)">
+        <i class="fas fa-check-double"></i> Completed
+    </button>
+</div>
+
+<!-- Orders List -->
+<div id="ordersList" style="margin-top:16px;">
+    <div class="loading-spinner"><div class="spinner"></div></div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+    let currentFilter = 'active';
+
+    async function loadOrders() {
+        const container = document.getElementById('ordersList');
+        
+        try {
+            let orders = [];
+            
+            if (currentFilter === 'active') {
+                const [pending, preparing, ready, served] = await Promise.all([
+                    apiGet('/orders?status=pending'),
+                    apiGet('/orders?status=preparing'),
+                    apiGet('/orders?status=ready'),
+                    apiGet('/orders?status=served')
+                ]);
+                orders = [...pending.orders, ...preparing.orders, ...ready.orders, ...served.orders];
+            } else {
+                const data = await apiGet(`/orders?status=${currentFilter}`);
+                orders = data.orders;
+            }
+            
+            // Sort by newest first
+            orders.sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
+            
+            if (orders.length === 0) {
+                container.innerHTML = `
+                    <div class="empty-state" style="padding:60px 20px;">
+                        <i class="fas fa-clipboard-check"></i>
+                        <p>No ${currentFilter} orders found</p>
+                    </div>`;
+                return;
+            }
+            
+            container.innerHTML = orders.map(order => `
+                <div class="order-card" onclick="window.location.href='/order/${order.id}'">
+                    <div class="order-status-dot ${order.order_status}"></div>
+                    <div class="order-info">
+                        <div class="order-number">${order.order_number}</div>
+                        <div class="order-meta">
+                            <span><i class="fas fa-${order.order_type === 'dine_in' ? 'chair' : order.order_type === 'delivery' ? 'motorcycle' : 'shopping-bag'}"></i> ${order.table_number || order.order_type}</span>
+                            <span><i class="fas fa-clock"></i> ${formatTime(order.created_at)}</span>
+                            <span><i class="fas fa-list"></i> ${order.items.length} items</span>
+                            ${order.waiter_name ? `<span><i class="fas fa-user-tie"></i> ${order.waiter_name}</span>` : ''}
+                        </div>
+                    </div>
+                    <div style="text-align:right;">
+                        <span class="order-status-badge ${order.order_status}" style="margin-top:4px;">${order.order_status}</span>
+                    </div>
+                </div>
+            `).join('');
+            
+        } catch (error) {
+            console.error('Error loading orders:', error);
+            container.innerHTML = '<div class="empty-state"><i class="fas fa-exclamation-triangle"></i><p>Error loading orders</p></div>';
+        }
+    }
+
+    function filterOrders(status, btn) {
+        currentFilter = status;
+        document.querySelectorAll('.filter-btn').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        document.getElementById('ordersList').innerHTML = '<div class="loading-spinner"><div class="spinner"></div></div>';
+        loadOrders();
+    }
+
+    loadOrders();
+    setInterval(loadOrders, 10000);
+</script>
+{% endblock %}
+

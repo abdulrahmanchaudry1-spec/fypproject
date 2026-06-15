@@ -1,0 +1,79 @@
+<!-- Filter Modal -->
+<div class="modal fade" id="filterModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content rounded-4 border-0">
+            <div class="modal-header border-0 pb-0">
+                <h5 class="modal-title fw-bold">Filter Items</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body">
+                <!-- Categories -->
+                <h6 class="fw-bold mb-3">Categories</h6>
+                <div class="d-flex flex-wrap gap-2 mb-4">
+                    <button class="btn btn-outline-primary btn-sm rounded-pill active filter-category-btn"
+                        data-category="all">All</button>
+                    {% for cat in categories %}
+                    <button class="btn btn-outline-primary btn-sm rounded-pill filter-category-btn"
+                        data-category="{{ cat.name|lower }}">{{ cat.name }}</button>
+                    {% endfor %}
+                </div>
+
+                <button id="applyFilters" class="btn btn-primary w-100 rounded-pill py-2 fw-bold">Apply Filters</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+    document.addEventListener('DOMContentLoaded', function () {
+        // Open Filter Modal
+        const filterBtn = document.getElementById('filterBtn');
+        if (filterBtn) {
+            filterBtn.addEventListener('click', function () {
+                var myModal = new bootstrap.Modal(document.getElementById('filterModal'));
+                myModal.show();
+            });
+        }
+
+        // Category Selection
+        const catBtns = document.querySelectorAll('.filter-category-btn');
+        let activeCategory = 'all';
+
+        catBtns.forEach(btn => {
+            btn.addEventListener('click', function () {
+                catBtns.forEach(b => b.classList.remove('active'));
+                this.classList.add('active');
+                activeCategory = this.getAttribute('data-category');
+            });
+        });
+
+        // Apply Filters (Category Only)
+        const applyBtn = document.getElementById('applyFilters');
+        if (applyBtn) {
+            applyBtn.addEventListener('click', function () {
+                // Get the currently active category when Apply is clicked
+                const activeCategoryBtn = document.querySelector('.filter-category-btn.active');
+                const selectedCategory = activeCategoryBtn ? activeCategoryBtn.getAttribute('data-category') : 'all';
+
+                const items = document.querySelectorAll('.menu-item-card');
+
+                items.forEach(item => {
+                    const itemCat = item.getAttribute('data-category');
+                    let catMatch = (selectedCategory === 'all') || (itemCat === selectedCategory);
+
+                    if (catMatch) {
+                        item.style.display = '';
+                    } else {
+                        item.style.display = 'none';
+                    }
+                });
+
+                // Close modal
+                const modalEl = document.getElementById('filterModal');
+                const modalInstance = bootstrap.Modal.getInstance(modalEl);
+                if (modalInstance) modalInstance.hide();
+            });
+        }
+    });
+
+</script>

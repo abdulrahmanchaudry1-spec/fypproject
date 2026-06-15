@@ -1,0 +1,143 @@
+﻿{% extends "base.html" %}
+{% block title %}Business details - RMS(OT){% endblock %}
+{% block page_title %}Business details{% endblock %}
+{% block content %}
+<div class="exp-page mgmt-page company-page">
+  <p class="exp-lead">Company information, receipt footer, printer name, and logo — aligned with the desktop <strong>Company Details</strong> screen.</p>
+
+  <div class="exp-form-card">
+    <label class="company-check-row"><input type="checkbox" id="coAllowNeg"> Allow negative stock</label>
+    <label class="company-check-row"><input type="checkbox" id="coAllowEmail"> Allow email</label>
+  </div>
+
+  <div class="exp-form-card">
+    <h3 class="exp-section-title">Edit company information</h3>
+    <div class="exp-form-grid company-form-grid">
+      <label>Company name</label>
+      <input type="text" id="coName" class="exp-input" placeholder="Company name" autocomplete="organization">
+      <label>Address</label>
+      <textarea id="coAddress" class="exp-input company-textarea" rows="4" placeholder="Address"></textarea>
+      <label>Phone</label>
+      <input type="text" id="coPhone" class="exp-input" placeholder="Contact phone">
+      <label>Email</label>
+      <input type="email" id="coEmail" class="exp-input" placeholder="Contact email">
+      <label>Printer name</label>
+      <input type="text" id="coPn" class="exp-input" placeholder="Printer name">
+      <label>Receipt footer note</label>
+      <textarea id="coWebsite" class="exp-input company-textarea" rows="4" placeholder="Receipt footer note (stored in website field)"></textarea>
+    </div>
+  </div>
+
+  <div class="exp-form-card">
+    <h3 class="exp-section-title">Company logo</h3>
+    <div class="company-logo-row">
+      <div class="company-logo-frame">
+        <img id="coLogoImg" alt="Logo" style="display:none; max-width:150px; max-height:150px; object-fit:contain;">
+        <span id="coLogoPlaceholder">No logo</span>
+      </div>
+      <div>
+        <input type="file" id="coLogoFile" accept=".png,.jpg,.jpeg,.bmp,.gif,.ico,.webp">
+        <button type="button" class="btn btn-secondary" id="coLogoUpload">Upload logo</button>
+      </div>
+    </div>
+    <p class="mgmt-status" id="coLogoStatus"></p>
+  </div>
+
+  <div class="exp-form-actions">
+    <button type="button" class="btn btn-primary" id="coSave">Save changes</button>
+  </div>
+  <p class="mgmt-status" id="coStatus"></p>
+</div>
+{% endblock %}
+{% block scripts %}
+<script>
+async function coLoad() {
+  document.getElementById('coStatus').textContent = 'Loading…';
+  const r = await fetch('/api/company');
+  const data = await r.json();
+  if (!data.ok) {
+    document.getElementById('coStatus').textContent = data.error || 'Failed to load';
+    return;
+  }
+  const c = data.company;
+  if (!c) {
+    document.getElementById('coStatus').textContent = 'No company row yet — fill and save.';
+    return;
+  }
+  document.getElementById('coName').value = c.name || '';
+  document.getElementById('coAddress').value = c.address || '';
+  document.getElementById('coPhone').value = c.phone === '-' ? '' : (c.phone || '');
+  document.getElementById('coEmail').value = c.email === '-' ? '' : (c.email || '');
+  document.getElementById('coPn').value = c.pn || '';
+  document.getElementById('coWebsite').value = c.website || '';
+  document.getElementById('coAllowNeg').checked = !!c.allow_negative_stock;
+  document.getElementById('coAllowEmail').checked = !!c.allow_email;
+  coSetLogoPreview(c.logo_url);
+  document.getElementById('coStatus').textContent = '';
+}
+
+function coSetLogoPreview(url) {
+  const img = document.getElementById('coLogoImg');
+  const ph = document.getElementById('coLogoPlaceholder');
+  if (url) {
+    img.src = url;
+    img.style.display = 'block';
+    ph.style.display = 'none';
+  } else {
+    img.removeAttribute('src');
+    img.style.display = 'none';
+    ph.style.display = 'block';
+  }
+}
+
+document.getElementById('coLogoUpload').onclick = async () => {
+  const f = document.getElementById('coLogoFile').files[0];
+  if (!f) { alert('Choose an image file first.'); return; }
+  const fd = new FormData();
+  fd.append('file', f);
+  document.getElementById('coLogoStatus').textContent = 'Uploading…';
+  const r = await fetch('/api/company/logo', { method: 'POST', body: fd });
+  const data = await r.json();
+  if (!data.ok) {
+    document.getElementById('coLogoStatus').textContent = data.error || 'Upload failed';
+    return;
+  }
+  coSetLogoPreview(data.logo_url);
+  document.getElementById('coLogoStatus').textContent = 'Logo updated.';
+};
+
+document.getElementById('coSave').onclick = async () => {
+  const name = document.getElementById('coName').value.trim();
+  const address = document.getElementById('coAddress').value.trim();
+  if (!name || !address) {
+    alert('Company name and address are required.');
+    return;
+  }
+  const body = {
+    name,
+    address,
+    phone: document.getElementById('coPhone').value.trim(),
+    email: document.getElementById('coEmail').value.trim(),
+    website: document.getElementById('coWebsite').value.trim(),
+    pn: document.getElementById('coPn').value.trim(),
+    allow_negative_stock: document.getElementById('coAllowNeg').checked,
+    allow_email: document.getElementById('coAllowEmail').checked,
+  };
+  document.getElementById('coStatus').textContent = 'Saving…';
+  const r = await fetch('/api/company', {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+  const data = await r.json();
+  if (!data.ok) {
+    document.getElementById('coStatus').textContent = data.error || 'Save failed';
+    return;
+  }
+  coSetLogoPreview(data.company && data.company.logo_url);
+  document.getElementById('coStatus').textContent = 'Saved.';
+};
+
+coLoad();
+</script>
+{% endblock %}

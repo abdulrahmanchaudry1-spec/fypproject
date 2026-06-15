@@ -1,0 +1,1046 @@
+﻿{% extends "base.html" %}
+{% block content_panel_class %}content-panel--orders{% endblock %}
+{% block title %}Fast Food Orders - RMS(OT){% endblock %}
+{% block page_title %}Fast Food Orders{% endblock %}
+{% block content %}
+<div class="ff-order-view">
+  <div class="ff-header ff-header-wrap">
+    <div class="ff-header-main">
+      <div class="ff-header-title-row">
+        <div>
+          <h2 class="ff-title">Fast food orders</h2>
+          <p class="ff-subtitle">Menu, deals, checkout, and live pending orders — synced with the waiter app.</p>
+        </div>
+      </div>
+      <div class="ff-header-toolbar">
+        <div class="ff-toolbar-group">
+          <span class="ff-toolbar-label">Menu &amp; data</span>
+          <div class="ff-header-btns">
+            <a href="/menu" class="ff-btn ff-btn-orange ff-btn-link">Menu &amp; ingredients</a>
+            <button type="button" class="ff-btn ff-btn-blue" onclick="refreshMenu()">Refresh (F5)</button>
+            <button type="button" class="ff-btn ff-btn-gray" onclick="toggleMenuImages()">Images (F11)</button>
+          </div>
+        </div>
+        <div class="ff-toolbar-group">
+          <span class="ff-toolbar-label">Orders &amp; kitchen</span>
+          <div class="ff-header-btns">
+            <button type="button" class="ff-btn ff-btn-blue" onclick="checkOrderStatus()">Status (F9)</button>
+            <a href="/order-history" target="_blank" rel="noopener noreferrer" class="ff-btn ff-btn-purple ff-btn-link" id="orderHistoryLink">History (F4)</a>
+            <button type="button" class="ff-btn ff-btn-green" onclick="promptReopenOrder()">Reopen (F10)</button>
+            <a href="/deals-management" target="_blank" rel="noopener noreferrer" class="ff-btn ff-btn-orange ff-btn-link" id="dealsMgmtLink">Deals (F6)</a>
+            <button type="button" class="ff-btn ff-btn-orange" onclick="openTablesModal()">Tables (F7)</button>
+            <button type="button" class="ff-btn ff-btn-blue" onclick="openKitchenModal()">Kitchen (F8)</button>
+          </div>
+        </div>
+      </div>
+      <p class="ff-editing-banner" id="editingBanner" style="display:none;"></p>
+    </div>
+  </div>
+
+  <!-- Main splitter: left 70% / right 30% -->
+  <div class="ff-splitter">
+    <!-- Left panel: Menu + Deals + Custom tabs -->
+    <div class="ff-left-panel">
+      <div class="ff-tabs">
+        <button type="button" class="ff-tab active" data-tab="menu">🍔 Fast Food Menu</button>
+        <button type="button" class="ff-tab" data-tab="deals">Deals &amp; combos</button>
+        <button type="button" class="ff-tab" data-tab="custom">⚙️ Custom Order</button>
+        <button type="button" class="ff-tab" data-tab="pending" id="tabBtnPending">⏳ Pending Orders <span class="ff-pending-badge" id="pendingTabBadge" hidden>0</span></button>
+        <button type="button" class="ff-tab" data-tab="history">📜 In-page History</button>
+      </div>
+
+      <!-- Menu tab -->
+      <div class="ff-tab-content active" id="tab-menu">
+        <div class="ff-menu-header">
+          <span>🍔 Fast Food Menu</span>
+          <span class="ff-tagline">Fresh • Fast • Delicious</span>
+        </div>
+        <div class="ff-filter-bar">
+          <div class="ff-search-wrap">
+            <span class="ff-search-icon">🔍</span>
+            <input type="text" id="menuSearch" class="ff-search-input" placeholder="Search by name or enter product code and press Enter to add">
+            <button type="button" class="ff-search-btn" onclick="doSearch()">Search</button>
+          </div>
+          <select id="categoryFilter" class="ff-category-select">
+            <option value="">📂 All Categories</option>
+          </select>
+        </div>
+        <div class="ff-menu-scroll">
+          <div class="ff-menu-grid" id="menuGrid">
+            <p class="ff-loading">Loading menu...</p>
+          </div>
+        </div>
+        <div class="ff-pagination">
+          <span id="pageInfo">Page 1 of 1</span>
+          <div>
+            <button type="button" id="prevPage" class="ff-paginate-btn" disabled>◀ Previous</button>
+            <button type="button" id="nextPage" class="ff-paginate-btn" disabled>Next ▶</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Deals tab -->
+      <div class="ff-tab-content" id="tab-deals">
+        <div class="ff-deals-list" id="dealsList">
+          <p class="ff-loading">Loading deals...</p>
+        </div>
+        <button type="button" class="ff-add-deal-btn" onclick="addDealToOrder()">➕ Add Deal to Order</button>
+      </div>
+
+      <!-- Pending orders tab -->
+      <div class="ff-tab-content" id="tab-pending">
+        <div class="ff-subtab-toolbar">
+          <button type="button" class="ff-btn ff-btn-blue" onclick="loadPendingOrders(true)">Refresh list</button>
+          <span class="ff-live-hint" title="List syncs every few seconds (waiter app orders appear automatically)">Live</span>
+        </div>
+        <div class="ff-orders-list" id="pendingOrdersList"><p class="ff-loading">Open tab to load…</p></div>
+      </div>
+
+      <!-- Order history tab -->
+      <div class="ff-tab-content" id="tab-history">
+        <div class="ff-subtab-toolbar">
+          <button type="button" class="ff-btn ff-btn-blue" onclick="loadHistoryOrders(true)">Refresh</button>
+        </div>
+        <div class="ff-orders-list" id="historyOrdersList"><p class="ff-loading">Open tab to load…</p></div>
+      </div>
+
+      <!-- Custom tab – exact POS layout -->
+      <div class="ff-tab-content" id="tab-custom">
+        <div class="ff-custom-form">
+          <div class="ff-form-row">
+            <label>Fast Food:</label>
+            <select id="customMenuItem" class="ff-select ff-select-wide">
+              <option value="">-- Select item --</option>
+            </select>
+          </div>
+          <div class="ff-form-row">
+            <label>Size:</label>
+            <select id="customSize" class="ff-select ff-select-wide">
+              <option value="Standard">Standard</option>
+            </select>
+          </div>
+          <div class="ff-form-row">
+            <label>Quantity:</label>
+            <input type="number" id="customQty" min="1" max="20" value="1" class="ff-input-num">
+          </div>
+          <div class="ff-form-row">
+            <label>Special Instructions:</label>
+            <textarea id="customInstructions" class="ff-textarea" rows="3" placeholder="Optional notes…"></textarea>
+          </div>
+          <button type="button" class="ff-add-custom-btn" onclick="addCustomToOrder()">➕ Add to Order</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Right panel: exact copy of POS – order form + checkout -->
+    <div class="ff-right-panel">
+      <div class="ff-order-form ff-order-form-pos">
+        <div class="ff-form-group">
+          <label>Customer:</label>
+          <input type="text" id="customerName" placeholder="Customer name…" class="ff-input" list="customerList" autocomplete="off">
+          <datalist id="customerList"></datalist>
+          <input type="text" id="customerPhone" placeholder="Phone…" class="ff-input">
+          <input type="text" id="customerAddress" placeholder="Address…" class="ff-input">
+          <label class="ff-check-label"><input type="checkbox" id="saveCustomer"> Save Customer</label>
+        </div>
+        <div class="ff-form-row">
+          <label>Type:</label>
+          <select id="orderType" class="ff-select">
+            <option value="dine_in">🍽️ Dine In</option>
+            <option value="delivery">🚚 Delivery</option>
+            <option value="takeaway">Take away</option>
+          </select>
+        </div>
+        <div class="ff-form-row" id="tableRow">
+          <label>Table:</label>
+          <select id="tableSelect" class="ff-select">
+            <option value="">-- No Table --</option>
+          </select>
+        </div>
+        <div class="ff-form-row">
+          <label>Waiter:</label>
+          <input type="text" id="waiterName" placeholder="Waiter name…" class="ff-input">
+        </div>
+        <div class="ff-form-row ff-delivery-row" id="deliveryBoyRow" style="display:none;">
+          <label>Delivery boy phone:</label>
+          <input type="text" id="deliveryBoyPhone" placeholder="Delivery boy phone…" class="ff-input">
+        </div>
+        <div class="ff-form-row ff-delivery-row" id="deliveryFeeRow" style="display:none;">
+          <label>Del. Fee:</label>
+          <input type="number" id="deliveryFee" step="0.01" min="0" value="0" class="ff-input-num">
+        </div>
+        <div class="ff-form-row">
+          <label>Payment:</label>
+          <select id="paymentMethod" class="ff-select">
+            <option value="cash">💵 Cash</option>
+            <option value="credit">💳 Credit</option>
+          </select>
+        </div>
+      </div>
+
+      <!-- Selected Order Items – clearly visible -->
+      <div class="ff-current-order-box">
+        <div class="ff-current-order-header">
+          <h4>🛒 Current Order</h4>
+          <span class="ff-item-count" id="orderItemCount">0 items</span>
+        </div>
+        <div class="ff-order-table-wrap">
+          <div class="ff-order-empty" id="orderEmpty">
+            <p>No items added yet.</p>
+            <p class="ff-order-empty-hint">Click menu items on the left to add to order.</p>
+          </div>
+          <table class="ff-order-table" id="orderTable">
+            <thead>
+              <tr><th>Item</th><th>Qty</th><th>Price</th><th></th></tr>
+            </thead>
+            <tbody id="orderTableBody"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- Financial summary -->
+      <div class="ff-financial">
+        <div class="ff-fin-row">
+          <span>Subtotal:</span>
+          <span id="subtotalLabel">Rs. 0.00</span>
+          <span>Tax:</span>
+          <span id="taxLabel">Rs. 0.00</span>
+        </div>
+        <div class="ff-disc-row">
+          <span>Disc:</span>
+          <input type="number" id="discountPct" min="0" max="100" step="0.1" value="0" class="ff-input-small">%
+          <input type="number" id="discountFixed" step="0.01" min="0" value="0" class="ff-input-small" placeholder="Rs.">
+          <button type="button" class="ff-ok-btn" onclick="applyDiscount()">OK</button>
+        </div>
+        <div class="ff-extra-row">
+          <span>Extra:</span>
+          <input type="number" id="additionalCharges" step="0.01" min="0" value="0" class="ff-input-small" placeholder="Rs.">
+          <button type="button" class="ff-ok-btn ff-ok-red" onclick="applyCharges()">OK</button>
+        </div>
+        <div class="ff-total-row">
+          <span>TOTAL:</span>
+          <span id="totalLabel">Rs. 0.00</span>
+        </div>
+      </div>
+
+      <!-- Footer: checkboxes + action buttons (exact POS layout) -->
+      <div class="ff-footer">
+        <div class="ff-chk-row">
+          <label><input type="checkbox" id="kitchenReceipt" checked> Kitchen</label>
+          <label><input type="checkbox" id="paymentReceipt" checked> Payment</label>
+          <label><input type="checkbox" id="applyTax"> Tax 15%</label>
+          <span class="ff-printer-hint">Print receipts via Process Order</span>
+        </div>
+        <div class="ff-btn-row">
+          <button type="button" class="ff-btn ff-btn-red" onclick="clearOrder()" title="Clear order (F3)">🗑 Clear</button>
+          <button type="button" class="ff-btn ff-btn-green" onclick="processOrder()" title="Process order (F2)">💳 Process Order</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modals -->
+  <div id="ffModalBackdrop" class="ff-modal-backdrop" style="display:none;" onclick="if(event.target===this) closeFfModal();"></div>
+  <div id="ffModal" class="ff-modal" style="display:none;" role="dialog" aria-modal="true">
+    <div class="ff-modal-head">
+      <span id="ffModalTitle">—</span>
+      <button type="button" class="ff-modal-x" onclick="closeFfModal()">&times;</button>
+    </div>
+    <div class="ff-modal-body" id="ffModalBody"></div>
+  </div>
+</div>
+
+<script>
+const state = {
+  orderItems: [],
+  menuPage: 1,
+  menuTotal: 0,
+  menuPerPage: 50,
+  selectedDealId: null,
+  editingOrderId: null,
+  showMenuImages: true,
+  lastPendingSnapshot: null,
+  lastHistorySnapshot: null,
+  lastPendingCount: -1
+};
+
+const FF_POLL_PENDING_MS = 5000;
+const FF_POLL_HISTORY_MS = 12000;
+let ffPollPendingTimer = null;
+let ffPollHistoryTimer = null;
+
+function renderPendingOrdersHtml(orders) {
+  const list = orders || [];
+  return list.map(o => `
+      <div class="ff-order-line">
+        <strong>#${o.order_number}</strong> ${o.order_status} · Rs.${(o.total_amount||0).toFixed(0)}
+        <button type="button" class="ff-btn ff-btn-green ff-btn-tiny" onclick="loadOrderIntoEditor(${o.id})">Edit in POS</button>
+        <button type="button" class="ff-btn ff-btn-blue ff-btn-tiny" onclick="ffSetStatus(${o.id},'preparing')">Preparing</button>
+        <button type="button" class="ff-btn ff-btn-blue ff-btn-tiny" onclick="ffSetStatus(${o.id},'ready')">Ready</button>
+      </div>`).join('') || '<p class="ff-no-items">No pending orders.</p>';
+}
+
+function renderHistoryOrdersHtml(orders) {
+  const list = orders || [];
+  return list.map(o => `
+      <div class="ff-order-line">
+        <strong>#${o.order_number}</strong> ${o.order_status} · Rs.${(o.total_amount||0).toFixed(0)}
+        <span class="ff-muted">${(o.created_at || '').slice(0, 16)}</span>
+      </div>`).join('') || '<p class="ff-no-items">No orders yet.</p>';
+}
+
+function updatePendingTabBadge(orders) {
+  const n = (orders || []).length;
+  const badge = document.getElementById('pendingTabBadge');
+  const tabBtn = document.getElementById('tabBtnPending');
+  if (badge) {
+    if (n > 0) {
+      badge.textContent = n > 99 ? '99+' : String(n);
+      badge.hidden = false;
+    } else {
+      badge.hidden = true;
+    }
+    if (state.lastPendingCount >= 0 && n > state.lastPendingCount) {
+      badge.classList.add('ff-pending-badge--new');
+      tabBtn && tabBtn.classList.add('ff-tab--new');
+      setTimeout(() => {
+        badge.classList.remove('ff-pending-badge--new');
+        tabBtn && tabBtn.classList.remove('ff-tab--new');
+      }, 2600);
+    }
+    state.lastPendingCount = n;
+  }
+}
+
+function snapshotOrders(orders, fields) {
+  return JSON.stringify((orders || []).map(o => {
+    const row = {};
+    fields.forEach(f => { row[f] = o[f]; });
+    return row;
+  }));
+}
+
+function pollPendingOrders() {
+  if (document.hidden) return;
+  fetch('/api/fast-food/orders?scope=pending&per_page=50').then(r => r.json()).then(data => {
+    if (!data.ok) return;
+    const orders = data.orders || [];
+    const snap = snapshotOrders(orders, ['id', 'order_status', 'order_number', 'total_amount']);
+    if (snap === state.lastPendingSnapshot) return;
+    state.lastPendingSnapshot = snap;
+    const el = document.getElementById('pendingOrdersList');
+    if (el) el.innerHTML = renderPendingOrdersHtml(orders);
+    updatePendingTabBadge(orders);
+  }).catch(() => {});
+}
+
+function pollHistoryOrders() {
+  if (document.hidden) return;
+  const histTab = document.querySelector('.ff-tab[data-tab="history"]');
+  if (!histTab || !histTab.classList.contains('active')) return;
+  fetch('/api/fast-food/orders?scope=all&per_page=50').then(r => r.json()).then(data => {
+    if (!data.ok) return;
+    const orders = data.orders || [];
+    const snap = snapshotOrders(orders, ['id', 'order_status', 'order_number', 'created_at']);
+    if (snap === state.lastHistorySnapshot) return;
+    state.lastHistorySnapshot = snap;
+    const el = document.getElementById('historyOrdersList');
+    if (el) el.innerHTML = renderHistoryOrdersHtml(orders);
+  }).catch(() => {});
+}
+
+function startFfOrderPolling() {
+  if (ffPollPendingTimer) clearInterval(ffPollPendingTimer);
+  ffPollPendingTimer = setInterval(pollPendingOrders, FF_POLL_PENDING_MS);
+  if (ffPollHistoryTimer) clearInterval(ffPollHistoryTimer);
+  ffPollHistoryTimer = setInterval(pollHistoryOrders, FF_POLL_HISTORY_MS);
+  pollPendingOrders();
+  pollHistoryOrders();
+}
+
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden) {
+    pollPendingOrders();
+    pollHistoryOrders();
+  }
+});
+
+document.addEventListener('DOMContentLoaded', function() {
+  const up = new URLSearchParams(location.search);
+  const loadId = up.get('loadOrder');
+  if (loadId && /^\d+$/.test(loadId)) {
+    setTimeout(() => loadOrderIntoEditor(parseInt(loadId, 10)), 300);
+  }
+
+  loadCategories();
+  loadMenu();
+  loadDeals();
+  loadTables();
+  loadCustomMenu();
+  renderOrderTable();
+
+  document.getElementById('menuSearch').addEventListener('keypress', e => { if (e.key === 'Enter') doSearch(); });
+  document.getElementById('categoryFilter').addEventListener('change', () => { state.menuPage = 1; loadMenu(); });
+  document.getElementById('orderType').addEventListener('change', onOrderTypeChange);
+  document.getElementById('prevPage').addEventListener('click', () => { state.menuPage--; loadMenu(); });
+  document.getElementById('nextPage').addEventListener('click', () => { state.menuPage++; loadMenu(); });
+
+  setupCustomerAutocomplete();
+  document.getElementById('customMenuItem').addEventListener('change', onCustomMenuItemChange);
+
+  ['discountPct','discountFixed','additionalCharges','deliveryFee','applyTax'].forEach(id => {
+    const el = document.getElementById(id);
+    if (el) el.addEventListener('change', updateSummary);
+  });
+
+  document.querySelectorAll('.ff-tab').forEach(t => {
+    t.addEventListener('click', () => {
+      document.querySelectorAll('.ff-tab').forEach(x => x.classList.remove('active'));
+      document.querySelectorAll('.ff-tab-content').forEach(x => x.classList.remove('active'));
+      t.classList.add('active');
+      document.getElementById('tab-' + t.dataset.tab).classList.add('active');
+      if (t.dataset.tab === 'custom') loadCustomMenu();
+      if (t.dataset.tab === 'pending') loadPendingOrders(false);
+      if (t.dataset.tab === 'history') loadHistoryOrders(false);
+    });
+  });
+
+  startFfOrderPolling();
+
+  document.addEventListener('keydown', e => {
+    if (e.key === 'F2' || (e.ctrlKey && e.key === 'Enter')) { e.preventDefault(); processOrder(); }
+    if (e.key === 'F3') { e.preventDefault(); clearOrder(); }
+    if (e.key === 'F4') { e.preventDefault(); window.open('/order-history', '_blank', 'noopener'); }
+    if (e.key === 'F5') { e.preventDefault(); refreshMenu(); }
+    if (e.key === 'F6') { e.preventDefault(); window.open('/deals-management', '_blank', 'noopener'); }
+    if (e.key === 'F7') { e.preventDefault(); openTablesModal(); }
+    if (e.key === 'F8') { e.preventDefault(); openKitchenModal(); }
+    if (e.key === 'F9') { e.preventDefault(); checkOrderStatus(); }
+    if (e.key === 'F10') { e.preventDefault(); promptReopenOrder(); }
+    if (e.key === 'F11') { e.preventDefault(); toggleMenuImages(); }
+  });
+});
+
+function onOrderTypeChange() {
+  const isDelivery = document.getElementById('orderType').value === 'delivery';
+  document.getElementById('deliveryFeeRow').style.display = isDelivery ? '' : 'none';
+  document.getElementById('deliveryBoyRow').style.display = isDelivery ? '' : 'none';
+  updateSummary();
+}
+
+let _customersCache = [];
+function setupCustomerAutocomplete() {
+  const inp = document.getElementById('customerName');
+  const dl = document.getElementById('customerList');
+  let debounce = null;
+  function doSearch() {
+    const q = inp.value.trim();
+    if (q.length < 1) { dl.innerHTML = ''; _customersCache = []; return; }
+    fetch(`/api/fast-food/customers?q=${encodeURIComponent(q)}`).then(r => r.json()).then(customers => {
+      _customersCache = customers || [];
+      dl.innerHTML = _customersCache.map(c => `<option value="${(c.name||'').replace(/"/g,'&quot;')}">`).join('');
+    });
+  }
+  inp.addEventListener('input', () => {
+    clearTimeout(debounce);
+    const q = inp.value.trim();
+    if (q.length < 2) { dl.innerHTML = ''; _customersCache = []; return; }
+    debounce = setTimeout(doSearch, 200);
+  });
+  inp.addEventListener('change', () => {
+    const name = inp.value.trim();
+    const c = _customersCache.find(x => (x.name||'').trim() === name);
+    if (c) {
+      document.getElementById('customerPhone').value = c.phone || '';
+      document.getElementById('customerAddress').value = c.address || '';
+    }
+  });
+}
+
+function loadCustomMenu() {
+  fetch('/api/fast-food/menu?per_page=500').then(r => r.json()).then(data => {
+    const items = data.items || [];
+    const sel = document.getElementById('customMenuItem');
+    const prev = sel.value;
+    sel.innerHTML = '<option value="">-- Select item --</option>';
+    items.forEach(m => {
+      const o = document.createElement('option');
+      o.value = m.id;
+      o.textContent = m.name;
+      o.dataset.sizes = JSON.stringify(m.sizes || [{ id: null, name: 'Standard', price: m.base_price }]);
+      o.dataset.notDiscounted = m.not_discounted ? '1' : '0';
+      sel.appendChild(o);
+    });
+    if (prev) sel.value = prev;
+    onCustomMenuItemChange();
+  });
+}
+
+function onCustomMenuItemChange() {
+  const sel = document.getElementById('customMenuItem');
+  const sizeSel = document.getElementById('customSize');
+  const opt = sel.options[sel.selectedIndex];
+  let sizes = [{ id: null, name: 'Standard', price: 0 }];
+  if (opt && opt.dataset.sizes) {
+    try { sizes = JSON.parse(opt.dataset.sizes); } catch(e) {}
+  }
+  const prev = sizeSel.value;
+  sizeSel.innerHTML = sizes.map(s => `<option value="${s.name}" data-price="${s.price}" data-id="${s.id||''}">${s.name} – Rs. ${s.price.toFixed(0)}</option>`).join('');
+  if (prev && sizes.some(s => s.name === prev)) sizeSel.value = prev;
+  else if (sizes.length) sizeSel.value = sizes[0].name;
+}
+
+function addCustomToOrder() {
+  const menuId = document.getElementById('customMenuItem').value;
+  if (!menuId) { alert('Please select a fast food item'); return; }
+  const sizeSel = document.getElementById('customSize');
+  const opt = sizeSel.options[sizeSel.selectedIndex];
+  const price = parseFloat(opt ? opt.dataset.price : 0) || 0;
+  const size = opt ? opt.value : 'Standard';
+  const qty = parseInt(document.getElementById('customQty').value) || 1;
+  const instructions = (document.getElementById('customInstructions').value || '').trim();
+  const menuSel = document.getElementById('customMenuItem');
+  const name = menuSel.options[menuSel.selectedIndex]?.textContent || 'Item';
+
+  const existing = state.orderItems.find(x => x.menu_item_id === parseInt(menuId) && x.size === size && (x.custom_instructions || '') === instructions);
+  if (existing) {
+    existing.quantity += qty;
+    existing.total_price = existing.unit_price * existing.quantity;
+  } else {
+    state.orderItems.push({
+      menu_item_id: parseInt(menuId), size_id: opt?.dataset.id || null, size, name,
+      quantity: qty, unit_price: price, total_price: price * qty,
+      custom_instructions: instructions,
+      not_discounted: (menuSel.options[menuSel.selectedIndex]?.dataset.notDiscounted || '') === '1'
+    });
+  }
+  renderOrderTable();
+  updateSummary();
+  document.getElementById('customInstructions').value = '';
+}
+
+function loadCategories() {
+  fetch('/api/fast-food/categories').then(r => r.json()).then(data => {
+    const sel = document.getElementById('categoryFilter');
+    sel.innerHTML = '<option value="">📂 All Categories</option>';
+    (data || []).forEach(c => {
+      const o = document.createElement('option');
+      o.value = c.id;
+      o.textContent = c.name;
+      sel.appendChild(o);
+    });
+  });
+}
+
+function loadMenu() {
+  const search = document.getElementById('menuSearch').value.trim();
+  const cat = document.getElementById('categoryFilter').value || null;
+  const url = `/api/fast-food/menu?search=${encodeURIComponent(search)}&category_id=${cat || ''}&page=${state.menuPage}&per_page=${state.menuPerPage}`;
+  document.getElementById('menuGrid').innerHTML = '<p class="ff-loading">Loading...</p>';
+  fetch(url).then(r => r.json()).then(data => {
+    state.menuTotal = data.total || 0;
+    const items = data.items || [];
+    const grid = document.getElementById('menuGrid');
+    if (items.length === 0) {
+      grid.innerHTML = '<p class="ff-no-items">No menu items found.</p>';
+    } else {
+      const gridEl = document.getElementById('menuGrid');
+      if (gridEl) gridEl.classList.toggle('ff-hide-images', !state.showMenuImages);
+      grid.innerHTML = items.map(m => {
+        const sizes = m.sizes || [{ id: null, name: 'Standard', price: m.base_price }];
+        const sizesB64 = btoa(unescape(encodeURIComponent(JSON.stringify(sizes))));
+        const nameEsc = (m.name || '').replace(/"/g, '&quot;');
+        const imgUrl = (m.image_url || '').trim();
+        const nd = m.not_discounted ? '1' : '0';
+        const sizePills = sizes.slice(0, 2).map((s, i) => `
+          <button type="button" class="ff-size-pill" data-idx="${i}">
+            ${s.name.toLowerCase()}<br><span class="ff-size-price">Rs. ${s.price.toFixed(0)}</span>
+          </button>
+        `).join('') + (sizes.length > 2 ? `
+          <button type="button" class="ff-size-pill ff-size-more" data-more="1">
+            +${sizes.length - 2} more
+          </button>
+        ` : '');
+        const imgHtml = imgUrl
+          ? `<img src="${imgUrl}" alt="${nameEsc}" onerror="this.style.display='none';this.nextElementSibling.style.display='flex';" loading="lazy">`
+          : '';
+        return `<div class="ff-menu-card" data-id="${m.id}" data-sizes="${sizesB64}" data-name="${nameEsc}" data-not-discounted="${nd}">
+          <div class="ff-menu-card-image">
+            ${imgHtml}
+            <div class="ff-menu-card-placeholder" style="display:${imgUrl ? 'none' : 'flex'}">🍔</div>
+          </div>
+          <div class="ff-menu-card-body">
+            <div class="ff-menu-card-name">${m.name}</div>
+            <div class="ff-menu-card-sizes">${sizePills}</div>
+            <a href="/menu?edit=${m.id}" class="ff-assign-ing" title="Assign Ingredients">🥗</a>
+          </div>
+        </div>`;
+      }).join('');
+      grid.querySelectorAll('.ff-menu-card').forEach(card => {
+        card.querySelector('.ff-menu-card-image').addEventListener('click', () => addMenuItem(card));
+        card.querySelectorAll('.ff-size-pill').forEach(pill => {
+          pill.addEventListener('click', e => {
+            e.stopPropagation();
+            const sizes = parseCardSizes(card);
+            if (!sizes.length) return;
+            if (pill.dataset.more) {
+              const size = showSizePicker(card.dataset.name || 'Item', sizes, parseInt(card.dataset.id, 10));
+              if (size) addMenuItemWithSize(card, { ...size, quantity: 1 });
+              return;
+            }
+            const idx = parseInt(pill.dataset.idx, 10);
+            const s = sizes[idx];
+            if (s) addMenuItemWithSize(card, { ...s, quantity: 1 });
+          });
+        });
+      });
+    }
+    const totalPages = Math.ceil(state.menuTotal / state.menuPerPage) || 1;
+    document.getElementById('pageInfo').textContent = `Page ${state.menuPage} of ${totalPages}`;
+    document.getElementById('prevPage').disabled = state.menuPage <= 1;
+    document.getElementById('nextPage').disabled = state.menuPage >= totalPages;
+  }).catch(() => { document.getElementById('menuGrid').innerHTML = '<p class="ff-loading">Error loading menu.</p>'; });
+}
+
+function addMenuItemWithSize(card, size) {
+  const id = parseInt(card.dataset.id);
+  const name = card.dataset.name || 'Item';
+  const unitPrice = size.price;
+  const notDiscounted = (card.dataset.notDiscounted || '') === '1';
+  const existing = state.orderItems.find(x => x.menu_item_id === id && x.size === size.name);
+  const qty = size.quantity || 1;
+  if (existing) {
+    existing.quantity += qty;
+    existing.total_price = existing.unit_price * existing.quantity;
+  } else {
+    state.orderItems.push({
+      menu_item_id: id, size_id: size.id, size: size.name, name, quantity: qty,
+      unit_price: unitPrice, total_price: unitPrice * qty, not_discounted: notDiscounted
+    });
+  }
+  renderOrderTable();
+  updateSummary();
+}
+
+function parseCardSizes(card) {
+  let sizes = [];
+  try { sizes = JSON.parse(decodeURIComponent(escape(atob(card.dataset.sizes || 'W10=')))); } catch(e) {}
+  if (sizes.length === 0) sizes = [{ id: null, name: 'Standard', price: 0 }];
+  return sizes;
+}
+
+function addMenuItem(el) {
+  const card = el.classList && el.classList.contains('ff-menu-card') ? el : el.closest && el.closest('.ff-menu-card');
+  if (!card) return;
+  const id = parseInt(card.dataset.id);
+  const name = card.dataset.name;
+  const sizes = parseCardSizes(card);
+  const size = sizes.length > 1 ? showSizePicker(name, sizes, id) : sizes[0];
+  if (!size) return;
+  size.quantity = size.quantity || 1;
+  addMenuItemWithSize(card, size);
+}
+
+function addDealToOrder() {
+  const id = state.selectedDealId;
+  if (!id) { alert('Select a deal first'); return; }
+  fetch('/api/fast-food/deals').then(r => r.json()).then(deals => {
+    const d = (deals || []).find(x => x.id === id);
+    if (!d) return;
+    state.orderItems.push({
+      menu_item_id: null, size_id: null, size: 'Deal Package',
+      name: d.name, quantity: 1, unit_price: d.deal_price, total_price: d.deal_price,
+      is_deal: true, deal_id: id, original_price: d.original_price || 0, not_discounted: false
+    });
+    state.selectedDealId = null;
+    renderOrderTable();
+    updateSummary();
+  });
+}
+
+function loadDeals() {
+  fetch('/api/fast-food/deals').then(r => r.json()).then(data => {
+    const div = document.getElementById('dealsList');
+    if (!data || data.length === 0) {
+      div.innerHTML = '<p class="ff-no-items">No deals available.</p>';
+      return;
+    }
+    div.innerHTML = data.map(d => `
+      <div class="ff-deal-item ${state.selectedDealId === d.id ? 'selected' : ''}" data-id="${d.id}" data-price="${d.deal_price}">
+        <div style="display:flex;justify-content:space-between;gap:10px;align-items:flex-start;">
+          <div>
+            <strong>${escapeHtml(d.name||'Deal')}</strong>
+            <div style="font-size:12px;opacity:.85;margin-top:2px;">${Array.isArray(d.items)?escapeHtml(d.items.join(', ')):'—'}</div>
+          </div>
+          <div style="text-align:right;white-space:nowrap;">
+            <div style="font-weight:800;">Rs. ${(d.deal_price||0).toFixed(0)}</div>
+            <div style="font-size:12px;opacity:.75;">Save ${((d.original_price||0)-(d.deal_price||0)).toFixed(0)} (${(d.discount_percentage||0).toFixed(0)}%)</div>
+          </div>
+        </div>
+      </div>
+    `).join('');
+    div.querySelectorAll('.ff-deal-item').forEach(el => {
+      el.addEventListener('click', () => {
+        state.selectedDealId = parseInt(el.dataset.id);
+        div.querySelectorAll('.ff-deal-item').forEach(x => x.classList.remove('selected'));
+        el.classList.add('selected');
+      });
+    });
+  });
+}
+
+function loadTables() {
+  fetch('/api/fast-food/tables').then(r => r.json()).then(data => {
+    const sel = document.getElementById('tableSelect');
+    sel.innerHTML = '<option value="">-- No Table --</option>';
+    (data || []).forEach(t => {
+      const o = document.createElement('option');
+      o.value = t.id;
+      o.textContent = t.number || t.name || 'Table ' + t.id;
+      sel.appendChild(o);
+    });
+  });
+}
+
+function renderOrderTable() {
+  const tbody = document.getElementById('orderTableBody');
+  const emptyEl = document.getElementById('orderEmpty');
+  const countEl = document.getElementById('orderItemCount');
+  const totalItems = state.orderItems.reduce((s, it) => s + (it.quantity || 1), 0);
+
+  const tableEl = document.getElementById('orderTable');
+  if (state.orderItems.length === 0) {
+    tbody.innerHTML = '';
+    if (emptyEl) emptyEl.style.display = 'flex';
+    if (tableEl) tableEl.style.display = 'none';
+    if (countEl) countEl.textContent = '0 items';
+    return;
+  }
+  if (emptyEl) emptyEl.style.display = 'none';
+  if (tableEl) tableEl.style.display = 'table';
+  if (countEl) countEl.textContent = totalItems + (totalItems === 1 ? ' item' : ' items');
+
+  tbody.innerHTML = state.orderItems.map((it, i) => `
+    <tr class="ff-order-row ff-order-row-added">
+      <td class="ff-order-item-name">${it.is_deal ? '🎯 ' : ''}${it.name} <span class="ff-order-size">(${it.size})</span></td>
+      <td><input type="number" min="1" value="${it.quantity}" onchange="updateQty(${i},this.value)" class="ff-qty-input"></td>
+      <td class="ff-order-price">Rs. ${(it.total_price||0).toFixed(2)}</td>
+      <td><button type="button" class="ff-remove-btn" onclick="removeItem(${i})" title="Remove item">✕</button></td>
+    </tr>
+  `).join('');
+}
+
+function updateQty(idx, val) {
+  const q = parseInt(val) || 1;
+  if (q < 1) return;
+  state.orderItems[idx].quantity = q;
+  state.orderItems[idx].total_price = state.orderItems[idx].unit_price * q;
+  renderOrderTable();
+  updateSummary();
+}
+
+function removeItem(idx) {
+  state.orderItems.splice(idx, 1);
+  renderOrderTable();
+  updateSummary();
+}
+
+function updateSummary() {
+  const subtotal = state.orderItems.reduce((s, it) => s + (it.total_price || 0), 0);
+  const discountable = state.orderItems.reduce((s, it) => {
+    if (it.not_discounted) return s;
+    return s + (it.total_price || 0);
+  }, 0);
+  const discPct = parseFloat(document.getElementById('discountPct').value) || 0;
+  const discFixed = parseFloat(document.getElementById('discountFixed').value) || 0;
+  const pctDisc = discountable * (discPct / 100);
+  const fixedDisc = Math.min(discFixed, discountable);
+  const discount = Math.max(pctDisc, fixedDisc);
+  const applyTax = document.getElementById('applyTax').checked;
+  const tax = subtotal * (applyTax ? 0.15 : 0);
+  const extra = parseFloat(document.getElementById('additionalCharges').value) || 0;
+  const delivery = parseFloat(document.getElementById('deliveryFee').value) || 0;
+  const total = subtotal + tax - discount + extra + delivery;
+
+  document.getElementById('subtotalLabel').textContent = `Rs. ${subtotal.toFixed(2)}`;
+  document.getElementById('taxLabel').textContent = `Rs. ${tax.toFixed(2)}`;
+  document.getElementById('totalLabel').textContent = `Rs. ${total.toFixed(2)}`;
+}
+
+function applyDiscount() { updateSummary(); }
+function applyCharges() { updateSummary(); }
+
+function clearOrder(silent) {
+  if (state.orderItems.length && !silent && !confirm('Are you sure you want to clear the entire order?')) return;
+  state.orderItems = [];
+  state.editingOrderId = null;
+  const b = document.getElementById('editingBanner');
+  if (b) { b.style.display = 'none'; b.textContent = ''; }
+  document.getElementById('customerName').value = '';
+  document.getElementById('customerPhone').value = '';
+  document.getElementById('customerAddress').value = '';
+  document.getElementById('saveCustomer').checked = false;
+  document.getElementById('waiterName').value = '';
+  document.getElementById('deliveryBoyPhone').value = '';
+  document.getElementById('tableSelect').selectedIndex = 0;
+  document.getElementById('orderType').value = 'dine_in';
+  document.getElementById('paymentMethod').value = 'cash';
+  document.getElementById('discountPct').value = '0';
+  document.getElementById('discountFixed').value = '0';
+  document.getElementById('additionalCharges').value = '0';
+  document.getElementById('deliveryFee').value = '0';
+  document.getElementById('applyTax').checked = false;
+  document.getElementById('deliveryFeeRow').style.display = 'none';
+  document.getElementById('deliveryBoyRow').style.display = 'none';
+  renderOrderTable();
+  updateSummary();
+  if (!silent) alert('Order cleared successfully!');
+}
+
+function processOrder() {
+  if (state.orderItems.length === 0) {
+    alert('Add items to order first.');
+    return;
+  }
+  const items = state.orderItems.map(it => ({
+    menu_item_id: it.menu_item_id,
+    size_id: it.size_id,
+    size: it.size,
+    quantity: it.quantity,
+    unit_price: it.unit_price,
+    is_deal: !!it.is_deal,
+    deal_id: it.deal_id || null,
+    original_price: it.original_price,
+    not_discounted: !!it.not_discounted,
+    custom_instructions: it.custom_instructions || ''
+  }));
+  const payload = {
+    items,
+    editing_order_id: state.editingOrderId || null,
+    customer_name: document.getElementById('customerName').value.trim() || 'Walk-in Customer',
+    customer_phone: document.getElementById('customerPhone').value.trim(),
+    customer_address: document.getElementById('customerAddress').value.trim(),
+    save_customer: document.getElementById('saveCustomer').checked,
+    waiter_name: document.getElementById('waiterName').value.trim(),
+    delivery_boy_phone: document.getElementById('deliveryBoyPhone').value.trim(),
+    order_type: document.getElementById('orderType').value,
+    table_id: (() => { const v = document.getElementById('tableSelect').value; return v ? parseInt(v, 10) : null; })(),
+    payment_method: document.getElementById('paymentMethod').value,
+    discount_percentage: parseFloat(document.getElementById('discountPct').value) || 0,
+    discount_fixed: parseFloat(document.getElementById('discountFixed').value) || 0,
+    additional_charges: parseFloat(document.getElementById('additionalCharges').value) || 0,
+    delivery_fee: parseFloat(document.getElementById('deliveryFee').value) || 0,
+    apply_tax: document.getElementById('applyTax').checked
+  };
+
+  fetch('/api/fast-food/process-order', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload)
+  }).then(r => r.json()).then(data => {
+    if (data.ok) {
+      alert(`Order #${data.order_number} ${data.editing ? 'updated' : 'processed'}. Total: Rs. ${(data.total||0).toFixed(2)}`);
+      clearOrder(true);
+      state.lastPendingSnapshot = null;
+      state.lastHistorySnapshot = null;
+      pollPendingOrders();
+      pollHistoryOrders();
+    } else {
+      alert('Error: ' + (data.error || 'Unknown error'));
+    }
+  }).catch(e => alert('Error: ' + e.message));
+}
+
+function showSizePicker(name, sizes, menuId) {
+  const msg = sizes.map((s, i) => `${i + 1}. ${s.name} - Rs. ${s.price.toFixed(2)}`).join('\n');
+  const choice = prompt(`${name}\n\nSelect size (enter number 1-${sizes.length}):\n${msg}`);
+  const idx = parseInt(choice) - 1;
+  if (idx >= 0 && idx < sizes.length) {
+    const qty = parseInt(prompt('Quantity:', '1')) || 1;
+    sizes[idx].quantity = qty;
+    return sizes[idx];
+  }
+  return null;
+}
+
+function doSearch() { state.menuPage = 1; loadMenu(); }
+function refreshMenu() { state.menuPage = 1; loadMenu(); loadDeals(); loadCategories(); }
+
+function openFfModal(title, html) {
+  document.getElementById('ffModalTitle').textContent = title;
+  document.getElementById('ffModalBody').innerHTML = html;
+  document.getElementById('ffModalBackdrop').style.display = 'block';
+  document.getElementById('ffModal').style.display = 'block';
+}
+function closeFfModal() {
+  document.getElementById('ffModalBackdrop').style.display = 'none';
+  document.getElementById('ffModal').style.display = 'none';
+}
+
+function checkOrderStatus() {
+  const q = prompt('Enter order number to look up:');
+  if (!q || !q.trim()) return;
+  fetch(`/api/fast-food/orders/lookup?q=${encodeURIComponent(q.trim())}`).then(r => r.json()).then(data => {
+    if (!data.ok) { alert(data.error || 'Not found'); return; }
+    const o = data.order;
+    const lines = (o.items || []).map(i => `${i.name} (${i.size}) x${i.quantity} — Rs.${(i.total_price||0).toFixed(2)}`).join('\n');
+    alert(`Order #${o.order_number}\nStatus: ${o.order_status}\nPayment: ${o.payment_status}\nTotal: Rs.${(o.total_amount||0).toFixed(2)}\n\n${lines}`);
+  }).catch(e => alert(e.message));
+}
+
+function openOrderHistoryModal() {
+  window.open('/order-history', '_blank', 'noopener');
+}
+
+function loadPendingOrders(showLoading) {
+  if (showLoading === undefined) showLoading = true;
+  const el = document.getElementById('pendingOrdersList');
+  if (!el) return;
+  if (showLoading) el.innerHTML = '<p class="ff-loading">Loading…</p>';
+  fetch('/api/fast-food/orders?scope=pending&per_page=50').then(r => r.json()).then(data => {
+    if (!data.ok) {
+      if (showLoading) el.innerHTML = '<p class="ff-err">Error</p>';
+      return;
+    }
+    const orders = data.orders || [];
+    el.innerHTML = renderPendingOrdersHtml(orders);
+    state.lastPendingSnapshot = snapshotOrders(orders, ['id', 'order_status', 'order_number', 'total_amount']);
+    updatePendingTabBadge(orders);
+  }).catch(() => { if (showLoading) el.innerHTML = '<p class="ff-err">Error</p>'; });
+}
+
+function loadHistoryOrders(showLoading) {
+  if (showLoading === undefined) showLoading = true;
+  const el = document.getElementById('historyOrdersList');
+  if (!el) return;
+  if (showLoading) el.innerHTML = '<p class="ff-loading">Loading…</p>';
+  fetch('/api/fast-food/orders?scope=all&per_page=50').then(r => r.json()).then(data => {
+    if (!data.ok) {
+      if (showLoading) el.innerHTML = '<p class="ff-err">Error</p>';
+      return;
+    }
+    const orders = data.orders || [];
+    el.innerHTML = renderHistoryOrdersHtml(orders);
+    state.lastHistorySnapshot = snapshotOrders(orders, ['id', 'order_status', 'order_number', 'created_at']);
+  }).catch(() => { if (showLoading) el.innerHTML = '<p class="ff-err">Error</p>'; });
+}
+
+function ffSetStatus(orderId, st) {
+  fetch(`/api/fast-food/orders/${orderId}/status`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ order_status: st })
+  }).then(r => r.json()).then(d => {
+    if (d.ok) {
+      state.lastPendingSnapshot = null;
+      loadPendingOrders(false);
+    } else alert(d.error || 'Failed');
+  });
+}
+
+function loadOrderIntoEditor(orderId) {
+  fetch(`/api/fast-food/orders/${orderId}`).then(r => r.json()).then(data => {
+    if (!data.ok || !data.order) { alert(data.error || 'Not found'); return; }
+    const o = data.order;
+    if ((o.payment_status || '').toLowerCase() === 'paid') {
+      alert('This order is paid and cannot be edited.');
+      return;
+    }
+    state.editingOrderId = o.id;
+    state.orderItems = (o.items || []).map(it => ({
+      menu_item_id: it.menu_item_id,
+      size: it.size,
+      name: it.name,
+      quantity: it.quantity,
+      unit_price: it.unit_price,
+      total_price: it.total_price,
+      is_deal: it.is_deal,
+      deal_id: it.deal_id,
+      custom_instructions: it.custom_instructions || '',
+      not_discounted: false
+    }));
+    document.getElementById('customerName').value = o.customer_name || '';
+    document.getElementById('customerPhone').value = o.customer_phone || '';
+    document.getElementById('customerAddress').value = o.customer_address || '';
+    document.getElementById('orderType').value = o.order_type || 'dine_in';
+    onOrderTypeChange();
+    if (o.table_id) {
+      const ts = document.getElementById('tableSelect');
+      ts.value = String(o.table_id);
+    }
+    document.getElementById('waiterName').value = o.waiter_name || '';
+    document.getElementById('deliveryBoyPhone').value = o.delivery_boy_phone || '';
+    document.getElementById('paymentMethod').value = o.payment_method || 'cash';
+    document.getElementById('discountPct').value = String(o.discount_percentage ?? 0);
+    document.getElementById('additionalCharges').value = String(o.additional_charges ?? 0);
+    document.getElementById('deliveryFee').value = String(o.delivery_fee ?? 0);
+    document.getElementById('applyTax').checked = (o.tax_amount || 0) > 0;
+    const b = document.getElementById('editingBanner');
+    if (b) { b.style.display = 'block'; b.textContent = `Editing order #${o.order_number} — Process Order will update this order.`; }
+    renderOrderTable();
+    updateSummary();
+    document.querySelector('.ff-tab[data-tab="menu"]')?.click();
+  });
+}
+
+function promptReopenOrder() {
+  const q = prompt('Enter order number or ID to reopen for editing:');
+  if (!q || !q.trim()) return;
+  const v = q.trim();
+  if (/^\d+$/.test(v)) {
+    loadOrderIntoEditor(parseInt(v, 10));
+  } else {
+    fetch(`/api/fast-food/orders/lookup?q=${encodeURIComponent(v)}`).then(r => r.json()).then(data => {
+      if (!data.ok || !data.order) { alert(data.error || 'Not found'); return; }
+      loadOrderIntoEditor(data.order.id);
+    });
+  }
+}
+
+function openDealsModal() {
+  window.open('/deals-management', '_blank', 'noopener');
+}
+
+function openTablesModal() {
+  fetch('/api/fast-food/tables').then(r => r.json()).then(tables => {
+    const rows = (tables || []).map(t => `
+      <tr>
+        <td>${t.number}</td><td>${t.status || ''}</td><td>${t.capacity || ''}</td>
+        <td>
+          <button type="button" class="ff-btn ff-btn-tiny" onclick="patchTable(${t.id},'available')">Available</button>
+          <button type="button" class="ff-btn ff-btn-tiny" onclick="patchTable(${t.id},'occupied')">Occupied</button>
+          <button type="button" class="ff-btn ff-btn-tiny" onclick="patchTable(${t.id},'cleaning')">Cleaning</button>
+        </td>
+      </tr>`).join('');
+    openFfModal('Manage tables', `<table class="ff-modal-table"><thead><tr><th>Table</th><th>Status</th><th>Seats</th><th>Set</th></tr></thead><tbody>${rows}</tbody></table>`);
+  });
+}
+
+function patchTable(id, status) {
+  fetch(`/api/fast-food/tables/${id}`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ status })
+  }).then(r => r.json()).then(d => {
+    if (d.ok) { openTablesModal(); loadTables(); }
+    else alert(d.error || 'Failed');
+  });
+}
+
+function openKitchenModal() {
+  fetch('/api/fast-food/kitchen-display').then(r => r.json()).then(data => {
+    if (!data.ok) { alert(data.error); return; }
+    const blocks = (data.orders || []).map(o => {
+      const lines = (o.items || []).map(i => `<li>${i.name} (${i.size}) × ${i.quantity}</li>`).join('');
+      return `<div class="ff-kitchen-card"><strong>#${o.order_number}</strong> — ${o.order_status}<ul>${lines}</ul></div>`;
+    }).join('');
+    openFfModal('Kitchen display', blocks || '<p>No kitchen queue.</p>');
+  });
+}
+
+function toggleMenuImages() {
+  state.showMenuImages = !state.showMenuImages;
+  loadMenu();
+}
+</script>
+{% endblock %}

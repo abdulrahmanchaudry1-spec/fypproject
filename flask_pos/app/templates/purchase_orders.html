@@ -1,0 +1,409 @@
+{% extends "base.html" %}
+{% block title %}Purchase Orders - RMS(OT){% endblock %}
+{% block page_title %}Purchase Orders{% endblock %}
+{% block content %}
+<div class="exp-page mgmt-page po-page">
+  <p class="exp-lead">Create purchase orders and manage history — same rules as the desktop POS (vendor, Cash / Credit / Bank, inventory vs restaurant supplies, receive updates stock).</p>
+  <div id="poRegWarn" class="exp-reg-warn" style="display:none;">
+    <strong>Cash register is closed.</strong> Open the register from CashBook before creating or receiving purchase orders.
+  </div>
+
+  <div class="exp-form-card">
+    <h3 class="exp-section-title" id="poFormTitle">New purchase order</h3>
+    <input type="hidden" id="poEditId" value="">
+    <div class="exp-form-grid po-form-grid">
+      <label>Vendor</label>
+      <select id="poVendor" class="exp-input"></select>
+      <label>Payment method</label>
+      <select id="poPay" class="exp-input">
+        <option value="Select">Select</option>
+        <option value="Cash">Cash</option>
+        <option value="Credit">Credit</option>
+        <option value="Bank">Bank</option>
+      </select>
+      <label id="poBankLabel">Bank</label>
+      <select id="poBank" class="exp-input"></select>
+      <label id="poCashPaidLabel">Cash paid (credit)</label>
+      <input type="number" step="0.01" min="0" id="poCashPaid" class="exp-input" value="0">
+      <label>Purchase type</label>
+      <select id="poPType" class="exp-input">
+        <option value="restaurant_supplies">Restaurant supplies</option>
+        <option value="inventory">Inventory</option>
+      </select>
+      <label>Order date</label>
+      <input type="date" id="poDate" class="exp-input">
+      <label>Warehouse (optional)</label>
+      <select id="poWarehouse" class="exp-input"><option value="">— Shop / no warehouse —</option></select>
+      <label>Translated name (lines)</label>
+      <input type="text" id="poTransName" class="exp-input" placeholder="Optional" maxlength="255">
+    </div>
+
+    <h4 class="po-subtitle">Line items</h4>
+    <div class="table-wrapper" style="overflow-x:auto;">
+      <table class="data-table po-lines-table">
+        <thead>
+          <tr>
+            <th>Type</th>
+            <th>Item</th>
+            <th>Qty</th>
+            <th>Price / unit</th>
+            <th>Sale / unit</th>
+            <th>Discount %</th>
+            <th>Expiry</th>
+            <th></th>
+          </tr>
+        </thead>
+        <tbody id="poLineBody"></tbody>
+      </table>
+    </div>
+    <p><button type="button" class="btn btn-secondary btn-sm" id="poAddLine">+ Add line</button></p>
+    <div class="exp-form-actions">
+      <button type="button" class="btn btn-primary" id="poSubmit">Save purchase order</button>
+      <button type="button" class="btn btn-secondary" id="poCancelEdit" style="display:none;">Cancel edit</button>
+    </div>
+  </div>
+
+  <div class="exp-table-card">
+    <h3 class="exp-section-title">Purchase history</h3>
+    <div class="po-hist-filters">
+      <label>From <input type="date" id="poHFrom" class="exp-input"></label>
+      <label>To <input type="date" id="poHTo" class="exp-input"></label>
+      <label>Vendor contains <input type="text" id="poHVendor" class="exp-input" placeholder="Name"></label>
+      <label>Product / ingredient <input type="text" id="poHProd" class="exp-input" placeholder="Name"></label>
+      <label>Status
+        <select id="poHStatus" class="exp-input">
+          <option value="">All</option>
+          <option value="Pending">Pending</option>
+          <option value="Received">Received</option>
+          <option value="Cancelled">Cancelled</option>
+          <option value="Returned">Returned</option>
+        </select>
+      </label>
+      <button type="button" class="btn btn-primary" id="poHApply">Apply</button>
+      <button type="button" class="btn btn-secondary" id="poHReset">Reset</button>
+      <button type="button" class="btn btn-secondary" id="poHRefresh">Refresh</button>
+    </div>
+    <p class="mgmt-status" id="poHistStatus"></p>
+    <div class="table-wrapper mgmt-table-wrap">
+      <table class="data-table mgmt-table">
+        <thead>
+          <tr>
+            <th>ID</th>
+            <th>Vendor</th>
+            <th>Payment</th>
+            <th>Type</th>
+            <th>Date</th>
+            <th>Total</th>
+            <th>Status</th>
+            <th>Items</th>
+            <th>Actions</th>
+          </tr>
+        </thead>
+        <tbody id="poHistBody"></tbody>
+      </table>
+    </div>
+  </div>
+</div>
+{% endblock %}
+{% block scripts %}
+<script>
+const poState = { ingById: {}, prodById: {}, options: null };
+
+function escapeHtml(s) {
+  const d = document.createElement('div');
+  d.textContent = s == null ? '' : String(s);
+  return d.innerHTML;
+}
+
+function poSetDates() {
+  const t = new Date();
+  const y = t.getFullYear(), m = String(t.getMonth()+1).padStart(2,'0'), d = String(t.getDate()).padStart(2,'0');
+  const day = y+'-'+m+'-'+d;
+  document.getElementById('poDate').value = day;
+  const six = new Date(t); six.setMonth(six.getMonth()-6);
+  document.getElementById('poHFrom').value = six.getFullYear()+'-'+String(six.getMonth()+1).padStart(2,'0')+'-'+String(six.getDate()).padStart(2,'0');
+  document.getElementById('poHTo').value = day;
+}
+
+function poTogglePay() {
+  const p = document.getElementById('poPay').value;
+  const bankL = document.getElementById('poBankLabel');
+  const bank = document.getElementById('poBank');
+  const cpL = document.getElementById('poCashPaidLabel');
+  const cp = document.getElementById('poCashPaid');
+  bankL.style.display = p === 'Bank' ? '' : 'none';
+  bank.style.display = p === 'Bank' ? '' : 'none';
+  cpL.style.display = p === 'Credit' ? '' : 'none';
+  cp.style.display = p === 'Credit' ? '' : 'none';
+}
+
+function poFillVendors() {
+  const sel = document.getElementById('poVendor');
+  const opts = poState.options;
+  sel.innerHTML = '<option value="">Select vendor</option>' +
+    (opts.vendors || []).map(v => `<option value="${v.id}">${escapeHtml(v.name)}</option>`).join('');
+}
+
+function poFillBanksWarehouses() {
+  const b = document.getElementById('poBank');
+  const w = document.getElementById('poWarehouse');
+  const o = poState.options;
+  const wh0 = '<option value="">— Shop / no warehouse —</option>';
+  b.innerHTML = '<option value="">Select bank</option>' +
+    (o.banks || []).map(x => `<option value="${x.id}">${escapeHtml(x.name)} — Rs.${Number(x.balance).toFixed(2)}</option>`).join('');
+  w.innerHTML = wh0 + (o.warehouses || []).map(x => `<option value="${x.id}">${escapeHtml(x.name)}</option>`).join('');
+}
+
+function poLineRowHtml(idx) {
+  const o = poState.options;
+  const ingOpts = (o.ingredients || []).map(i => `<option value="${i.id}">${escapeHtml(i.name)}</option>`).join('');
+  const prOpts = (o.products || []).map(p => `<option value="${p.id}">${escapeHtml(p.name)}</option>`).join('');
+  return `<tr data-idx="${idx}">
+    <td><select class="exp-input po-l-type"><option value="ingredient">Ingredient</option><option value="product">Product</option></select></td>
+    <td><select class="exp-input po-l-item po-l-ing">${ingOpts}</select><select class="exp-input po-l-item po-l-pr" style="display:none;">${prOpts}</select></td>
+    <td><input type="number" step="1" min="1" class="exp-input po-l-qty" value="1"></td>
+    <td><input type="number" step="0.01" min="0" class="exp-input po-l-price" value="0"></td>
+    <td><input type="number" step="0.01" min="0" class="exp-input po-l-sale" value="0"></td>
+    <td><input type="number" step="0.01" min="0" max="100" class="exp-input po-l-disc" value="0"></td>
+    <td><input type="date" class="exp-input po-l-exp"></td>
+    <td><button type="button" class="btn btn-sm btn-secondary po-l-del">Remove</button></td>
+  </tr>`;
+}
+
+function poWireLineRow(tr) {
+  const typeSel = tr.querySelector('.po-l-type');
+  const ing = tr.querySelector('.po-l-ing');
+  const pr = tr.querySelector('.po-l-pr');
+  function sync() {
+    const t = typeSel.value;
+    ing.style.display = t === 'ingredient' ? '' : 'none';
+    pr.style.display = t === 'product' ? '' : 'none';
+  }
+  typeSel.onchange = sync;
+  sync();
+}
+
+function poAddLine() {
+  const tb = document.getElementById('poLineBody');
+  const idx = tb.rows.length;
+  tb.insertAdjacentHTML('beforeend', poLineRowHtml(idx));
+  poWireLineRow(tb.lastElementChild);
+}
+
+async function poLoadOptions() {
+  const r = await fetch('/api/purchase-orders/options');
+  const data = await r.json();
+  if (!data.ok) throw new Error(data.error || 'Options failed');
+  poState.options = data;
+  (data.ingredients || []).forEach(i => { poState.ingById[i.id] = i; });
+  (data.products || []).forEach(p => { poState.prodById[p.id] = p; });
+  document.getElementById('poRegWarn').style.display = data.register_open ? 'none' : 'block';
+  poFillVendors();
+  poFillBanksWarehouses();
+  document.getElementById('poLineBody').innerHTML = '';
+  poAddLine();
+}
+
+function poCollectItems() {
+  const rows = document.querySelectorAll('#poLineBody tr');
+  const trans = document.getElementById('poTransName').value.trim();
+  const items = [];
+  rows.forEach(tr => {
+    const t = tr.querySelector('.po-l-type').value;
+    const qty = parseFloat(tr.querySelector('.po-l-qty').value);
+    const price = parseFloat(tr.querySelector('.po-l-price').value);
+    const sale = parseFloat(tr.querySelector('.po-l-sale').value);
+    const disc = parseFloat(tr.querySelector('.po-l-disc').value);
+    const exp = tr.querySelector('.po-l-exp').value;
+    if (!(qty > 0) || !(price >= 0)) return;
+    const line = {
+      item_type: t,
+      quantity: qty,
+      purchase_price_per_unit: price,
+      sale_price_per_unit: sale,
+      discount: disc,
+      expiry_date: exp || null,
+      translated_name: trans || null,
+      unit_size: 1,
+    };
+    if (t === 'ingredient') {
+      line.ingredient_id = parseInt(tr.querySelector('.po-l-ing').value, 10);
+      line.product_id = null;
+    } else {
+      line.product_id = parseInt(tr.querySelector('.po-l-pr').value, 10);
+      line.ingredient_id = null;
+    }
+    items.push(line);
+  });
+  return items;
+}
+
+async function poSubmit() {
+  const vendor = document.getElementById('poVendor').value;
+  const pay = document.getElementById('poPay').value;
+  if (!vendor) { alert('Select a vendor'); return; }
+  if (pay === 'Select') { alert('Select payment method'); return; }
+  const items = poCollectItems();
+  if (!items.length) { alert('Add at least one line with quantity and price'); return; }
+  const body = {
+    customer_id: parseInt(vendor, 10),
+    payment_method: pay,
+    purchase_type: document.getElementById('poPType').value,
+    order_date: document.getElementById('poDate').value,
+    warehouse_id: document.getElementById('poWarehouse').value || null,
+    cash_paid: parseFloat(document.getElementById('poCashPaid').value || '0'),
+    bank_id: pay === 'Bank' ? parseInt(document.getElementById('poBank').value || '0', 10) : null,
+    items,
+  };
+  if (pay === 'Bank' && !body.bank_id) { alert('Select a bank'); return; }
+  const eid = document.getElementById('poEditId').value;
+  const url = eid ? `/api/purchase-orders/${eid}` : '/api/purchase-orders';
+  const method = eid ? 'PUT' : 'POST';
+  const r = await fetch(url, { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+  const data = await r.json();
+  if (!data.ok) { alert(data.error || 'Failed'); return; }
+  alert(eid ? 'Purchase order updated.' : `Purchase order #${data.purchase_order.id} created.`);
+  poResetForm();
+  poLoadHistory();
+}
+
+function poResetForm() {
+  document.getElementById('poEditId').value = '';
+  document.getElementById('poFormTitle').textContent = 'New purchase order';
+  document.getElementById('poCancelEdit').style.display = 'none';
+  document.getElementById('poPay').value = 'Select';
+  document.getElementById('poCashPaid').value = '0';
+  document.getElementById('poTransName').value = '';
+  poSetDates();
+  poTogglePay();
+  document.getElementById('poLineBody').innerHTML = '';
+  poAddLine();
+}
+
+async function poLoadHistory() {
+  const st = document.getElementById('poHistStatus');
+  st.textContent = 'Loading…';
+  const u = new URL('/api/purchase-orders', window.location.origin);
+  const df = document.getElementById('poHFrom').value;
+  const dt = document.getElementById('poHTo').value;
+  const v = document.getElementById('poHVendor').value.trim();
+  const p = document.getElementById('poHProd').value.trim();
+  const s = document.getElementById('poHStatus').value;
+  if (df) u.searchParams.set('date_from', df);
+  if (dt) u.searchParams.set('date_to', dt);
+  if (v) u.searchParams.set('vendor', v);
+  if (p) u.searchParams.set('product', p);
+  if (s) u.searchParams.set('status', s);
+  try {
+    const r = await fetch(u);
+    const data = await r.json();
+    if (!data.ok) throw new Error(data.error || 'Error');
+    document.getElementById('poHistBody').innerHTML = (data.rows || []).map(row => {
+      const ed = row.can_edit
+        ? `<button type="button" class="btn btn-sm btn-primary po-edit" data-id="${row.id}">Edit</button>` : '';
+      const rc = row.can_receive
+        ? `<button type="button" class="btn btn-sm btn-secondary po-rcv" data-id="${row.id}">Mark received</button>` : '';
+      return `<tr>
+        <td>${row.id}</td>
+        <td>${escapeHtml(row.vendor)}</td>
+        <td>${escapeHtml(row.payment_method)}</td>
+        <td>${escapeHtml(row.purchase_type_label)}</td>
+        <td>${escapeHtml(row.order_date)}</td>
+        <td>Rs. ${Number(row.total_cost).toFixed(2)}</td>
+        <td>${escapeHtml(row.status)}</td>
+        <td class="po-sum-cell">${escapeHtml(row.items_summary)}</td>
+        <td>${ed} ${rc}</td>
+      </tr>`;
+    }).join('');
+    st.textContent = (data.rows && data.rows.length) ? `${data.rows.length} order(s).` : 'No orders for filters.';
+  } catch (e) {
+    st.textContent = 'Error: ' + e.message;
+    document.getElementById('poHistBody').innerHTML = '';
+  }
+}
+
+async function poEdit(id) {
+  const r = await fetch(`/api/purchase-orders/${id}`);
+  const data = await r.json();
+  if (!data.ok) { alert(data.error || 'Not found'); return; }
+  const po = data.purchase_order;
+  if (!po.can_edit) { alert('Cannot edit this order'); return; }
+  document.getElementById('poEditId').value = String(po.id);
+  document.getElementById('poFormTitle').textContent = `Edit purchase order #${po.id}`;
+  document.getElementById('poCancelEdit').style.display = '';
+  document.getElementById('poVendor').value = String(po.customer_id);
+  document.getElementById('poPay').value = po.payment_method || 'Cash';
+  document.getElementById('poPType').value = po.purchase_type || 'inventory';
+  document.getElementById('poDate').value = (po.order_date || '').slice(0, 10);
+  document.getElementById('poWarehouse').value = po.warehouse_id ? String(po.warehouse_id) : '';
+  document.getElementById('poCashPaid').value = String(po.cash_paid != null ? po.cash_paid : '0');
+  poTogglePay();
+  const trans = (po.items && po.items[0] && po.items[0].translated_name) ? po.items[0].translated_name : '';
+  document.getElementById('poTransName').value = trans;
+  const tb = document.getElementById('poLineBody');
+  tb.innerHTML = '';
+  (po.items || []).forEach((it, i) => {
+    tb.insertAdjacentHTML('beforeend', poLineRowHtml(i));
+    const tr = tb.lastElementChild;
+    poWireLineRow(tr);
+    tr.querySelector('.po-l-type').value = it.item_type;
+    tr.querySelector('.po-l-type').dispatchEvent(new Event('change'));
+    if (it.item_type === 'ingredient') {
+      tr.querySelector('.po-l-ing').value = String(it.ingredient_id);
+    } else {
+      tr.querySelector('.po-l-pr').value = String(it.product_id);
+    }
+    tr.querySelector('.po-l-qty').value = String(it.quantity);
+    tr.querySelector('.po-l-price').value = String(it.purchase_price_per_unit);
+    tr.querySelector('.po-l-sale').value = String(it.sale_price_per_unit);
+    tr.querySelector('.po-l-disc').value = String(it.discount);
+    if (it.expiry_date) tr.querySelector('.po-l-exp').value = it.expiry_date;
+  });
+  if (!po.items || !po.items.length) poAddLine();
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+}
+
+async function poReceive(id) {
+  if (!confirm(`Mark purchase order #${id} as received? Stock will be updated.`)) return;
+  const r = await fetch(`/api/purchase-orders/${id}/receive`, { method: 'POST' });
+  const data = await r.json();
+  if (!data.ok) { alert(data.error || 'Failed'); return; }
+  poLoadHistory();
+}
+
+document.addEventListener('DOMContentLoaded', () => {
+  poSetDates();
+  poTogglePay();
+  document.getElementById('poPay').addEventListener('change', poTogglePay);
+  document.getElementById('poAddLine').addEventListener('click', poAddLine);
+  document.getElementById('poLineBody').addEventListener('click', e => {
+    const b = e.target.closest('.po-l-del');
+    if (!b) return;
+    const tr = b.closest('tr');
+    const tb = document.getElementById('poLineBody');
+    if (tb.rows.length <= 1) { alert('Keep at least one line'); return; }
+    tr.remove();
+  });
+  document.getElementById('poSubmit').addEventListener('click', poSubmit);
+  document.getElementById('poCancelEdit').addEventListener('click', () => { poResetForm(); });
+  document.getElementById('poHApply').addEventListener('click', poLoadHistory);
+  document.getElementById('poHRefresh').addEventListener('click', poLoadHistory);
+  document.getElementById('poHReset').addEventListener('click', () => {
+    poSetDates();
+    document.getElementById('poHVendor').value = '';
+    document.getElementById('poHProd').value = '';
+    document.getElementById('poHStatus').value = '';
+    poLoadHistory();
+  });
+  document.getElementById('poHistBody').addEventListener('click', e => {
+    const eb = e.target.closest('.po-edit');
+    if (eb) { poEdit(parseInt(eb.dataset.id, 10)); return; }
+    const rb = e.target.closest('.po-rcv');
+    if (rb) { poReceive(parseInt(rb.dataset.id, 10)); }
+  });
+  poLoadOptions().then(() => poLoadHistory()).catch(err => {
+    document.getElementById('poHistStatus').textContent = 'Error: ' + err.message;
+  });
+});
+</script>
+{% endblock %}

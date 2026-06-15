@@ -1,0 +1,226 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="theme-color" content="#1B2A4A">
+    <title>{% block title %}RMS(OT) Waiter{% endblock %}</title>
+    <link rel="manifest" href="/manifest.webmanifest">
+    <link rel="icon" href="{{ url_for('waiter.favicon') }}" sizes="any">
+    <link rel="icon" type="image/png" sizes="192x192" href="{{ url_for('waiter.waiter_icons', name='icon-192.png') }}">
+    <link rel="apple-touch-icon" sizes="192x192" href="{{ url_for('waiter.waiter_icons', name='icon-192.png') }}">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/waiter.css') }}">
+    {% block extra_css %}{% endblock %}
+</head>
+<body>
+    <div class="app-shell">
+        {% if waiter_name %}
+        <!-- Top Bar -->
+        <div class="top-bar">
+            <div class="brand">
+                <img class="brand-logo" src="{{ url_for('waiter.brand_logo') }}" alt="RMS(OT)">
+                <span>RMS(OT)</span>
+            </div>
+            <div class="top-bar-right">
+                <div class="waiter-badge">
+                    <i class="fas fa-user-tie"></i>
+                    <span>{{ waiter_name }}</span>
+                </div>
+                <div style="font-size:0.8rem; opacity:0.7;" id="liveTime"></div>
+                <button class="btn-logout" id="installAppBtn" type="button" onclick="promptInstallPwa()">
+                    <i class="fas fa-download"></i> Install
+                </button>
+                <a href="{{ url_for('waiter.logout') }}" class="btn-logout">
+                    <i class="fas fa-sign-out-alt"></i> Logout
+                </a>
+            </div>
+        </div>
+        {% endif %}
+
+        <!-- Main Content -->
+        <div class="main-content" id="mainContent">
+            {% block content %}{% endblock %}
+        </div>
+
+        {% if waiter_name %}
+        <!-- Bottom Navigation -->
+        <div class="bottom-nav">
+            <a href="{{ url_for('waiter.dashboard') }}" class="nav-tab {% if request.endpoint == 'waiter.dashboard' %}active{% endif %}">
+                <i class="fas fa-th-large"></i>
+                <span>Dashboard</span>
+            </a>
+            <a href="{{ url_for('waiter.tables') }}" class="nav-tab {% if request.endpoint == 'waiter.tables' %}active{% endif %}">
+                <i class="fas fa-chair"></i>
+                <span>Tables</span>
+            </a>
+            <a href="{{ url_for('waiter.new_order') }}" class="nav-tab {% if request.endpoint == 'waiter.new_order' %}active{% endif %}" style="position:relative;">
+                <div class="nav-fab" style="background:var(--accent);color:white;width:48px;height:48px;border-radius:50%;display:flex;align-items:center;justify-content:center;margin-top:-20px;box-shadow:0 4px 12px rgba(255,107,53,0.4);">
+                    <i class="fas fa-plus nav-fab-icon" style="font-size:1.3rem;"></i>
+                </div>
+                <span>New Order</span>
+            </a>
+            <a href="{{ url_for('waiter.orders') }}" class="nav-tab {% if request.endpoint == 'waiter.orders' %}active{% endif %}">
+                <i class="fas fa-receipt"></i>
+                <span>Orders</span>
+                <span class="badge" id="pendingBadge" style="display:none;">0</span>
+            </a>
+            <a href="{{ url_for('waiter.dashboard') }}" class="nav-tab">
+                <i class="fas fa-chart-pie"></i>
+                <span>Stats</span>
+            </a>
+        </div>
+        {% endif %}
+    </div>
+
+    <!-- Toast Container -->
+    <div class="toast-container" id="toastContainer"></div>
+
+    <script>
+        // ─── PWA: Service Worker ──────────────────────
+        if ('serviceWorker' in navigator) {
+            window.addEventListener('load', () => {
+                navigator.serviceWorker.register('/sw.js').catch(() => {});
+            });
+        }
+
+        // ─── PWA: Install Prompt (real install, not just shortcut) ───────────
+        let deferredPwaPrompt = null;
+
+        function isIosDevice() {
+            const ua = navigator.userAgent || '';
+            return /iphone|ipad|ipod/i.test(ua);
+        }
+
+        function isStandalone() {
+            return (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) || (navigator.standalone === true);
+        }
+
+        window.addEventListener('beforeinstallprompt', (e) => {
+            // Chrome/Edge/Android: intercept and show our button
+            e.preventDefault();
+            deferredPwaPrompt = e;
+            const btn = document.getElementById('installAppBtn');
+            if (btn) btn.style.display = 'inline-flex';
+        });
+
+        window.addEventListener('appinstalled', () => {
+            deferredPwaPrompt = null;
+            const btn = document.getElementById('installAppBtn');
+            if (btn) btn.style.display = 'none';
+        });
+
+        async function promptInstallPwa() {
+            if (isStandalone()) {
+                showToast('App is already installed.', 'info');
+                return;
+            }
+
+            // iOS Safari never fires beforeinstallprompt; install is via Add to Home Screen.
+            if (isIosDevice()) {
+                showToast('On iPhone/iPad: Share → Add to Home Screen (this is the install).', 'info');
+                return;
+            }
+
+            if (!window.isSecureContext) {
+                showToast('Install requires secure HTTPS. Your connection is not secure/trusted.', 'error');
+                return;
+            }
+
+            if (!deferredPwaPrompt) {
+                showToast('Install not available yet. Use the app a bit, or ensure HTTPS is trusted.', 'info');
+                return;
+            }
+            deferredPwaPrompt.prompt();
+            try { await deferredPwaPrompt.userChoice; } catch (e) {}
+            deferredPwaPrompt = null;
+            const btn = document.getElementById('installAppBtn');
+            if (btn) btn.style.display = 'none';
+        }
+
+        // ─── UTILITY FUNCTIONS ────────────────────────
+        const API_BASE = '/api';
+
+        async function apiGet(endpoint) {
+            const res = await fetch(`${API_BASE}${endpoint}`);
+            return res.json();
+        }
+
+        async function apiPost(endpoint, data) {
+            const res = await fetch(`${API_BASE}${endpoint}`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(data)
+            });
+            return res.json();
+        }
+
+        async function apiPut(endpoint, data) {
+            const res = await fetch(`${API_BASE}${endpoint}`, {
+                method: 'PUT',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(data)
+            });
+            return res.json();
+        }
+
+        async function apiDelete(endpoint) {
+            const res = await fetch(`${API_BASE}${endpoint}`, { method: 'DELETE' });
+            return res.json();
+        }
+
+        function showToast(message, type = 'success') {
+            const container = document.getElementById('toastContainer');
+            const toast = document.createElement('div');
+            toast.className = `toast ${type}`;
+            toast.innerHTML = `<i class="fas fa-${type === 'success' ? 'check-circle' : type === 'error' ? 'exclamation-circle' : 'info-circle'}"></i> ${message}`;
+            container.appendChild(toast);
+            setTimeout(() => toast.remove(), 3000);
+        }
+
+        function formatCurrency(amount) {
+            return 'Rs.' + parseFloat(amount).toLocaleString('en-PK', { minimumFractionDigits: 0, maximumFractionDigits: 0 });
+        }
+
+        function formatTime(isoString) {
+            if (!isoString) return '';
+            const d = new Date(isoString);
+            return d.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', hour12: true });
+        }
+
+        // Live clock
+        function updateClock() {
+            const el = document.getElementById('liveTime');
+            if (el) {
+                const now = new Date();
+                el.textContent = now.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: true });
+            }
+        }
+        setInterval(updateClock, 1000);
+        updateClock();
+
+        // Update pending badge
+        async function updatePendingBadge() {
+            try {
+                const data = await apiGet('/stats');
+                const badge = document.getElementById('pendingBadge');
+                if (badge && data.orders) {
+                    const count = data.orders.pending + data.orders.preparing;
+                    if (count > 0) {
+                        badge.textContent = count;
+                        badge.style.display = 'flex';
+                    } else {
+                        badge.style.display = 'none';
+                    }
+                }
+            } catch (e) {}
+        }
+        setInterval(updatePendingBadge, 10000);
+        updatePendingBadge();
+    </script>
+    {% block extra_js %}{% endblock %}
+</body>
+</html>
+

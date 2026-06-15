@@ -1,0 +1,119 @@
+{% extends "base.html" %}
+{% block title %}Daily Profits - RMS(OT){% endblock %}
+{% block page_title %}Dilay Profits{% endblock %}
+{% block content %}
+<div class="exp-page mgmt-page">
+  <p class="exp-lead">Manual daily profit entries (purchase vs sale) — matches the desktop Dilay Profits screen.</p>
+
+  <div class="exp-form-card">
+    <h3 class="exp-section-title">Add transaction</h3>
+    <div class="exp-form-grid" style="max-width:860px;">
+      <label>Purchase amount</label>
+      <input type="number" step="0.01" min="0" id="pfPurchase" class="exp-input" placeholder="0.00">
+      <label>Sale amount</label>
+      <input type="number" step="0.01" min="0" id="pfSale" class="exp-input" placeholder="0.00">
+      <label>Profit (auto)</label>
+      <input type="text" id="pfProfit" class="exp-input" readonly value="Rs. 0.00">
+      <label>Description</label>
+      <input type="text" id="pfDesc" class="exp-input" maxlength="100" placeholder="Optional">
+      <label>Date</label>
+      <input type="date" id="pfDate" class="exp-input">
+    </div>
+    <div class="exp-form-actions">
+      <button type="button" class="btn btn-primary" id="pfSave">Save</button>
+      <span class="mgmt-status" id="pfSaveStatus"></span>
+    </div>
+  </div>
+
+  <div class="exp-table-card">
+    <h3 class="exp-section-title">History</h3>
+    <div class="po-hist-filters">
+      <label>From <input type="date" id="pfFrom" class="exp-input"></label>
+      <label>To <input type="date" id="pfTo" class="exp-input"></label>
+      <button type="button" class="btn btn-primary" id="pfApply">Apply</button>
+      <button type="button" class="btn btn-secondary" id="pfReset">Reset</button>
+    </div>
+    <p class="mgmt-status" id="pfStatus"></p>
+    <p class="exp-hist-total" id="pfTotal">Total Profit: Rs. 0.00</p>
+    <div class="table-wrapper mgmt-table-wrap">
+      <table class="data-table mgmt-table">
+        <thead>
+          <tr><th>ID</th><th>Date</th><th>Purchase</th><th>Sale</th><th>Profit</th><th>Description</th></tr>
+        </thead>
+        <tbody id="pfBody"></tbody>
+      </table>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+function rs(n){ const x=Number(n); if(x!==x) return 'Rs. 0.00'; return 'Rs. '+x.toLocaleString('en-PK',{minimumFractionDigits:2,maximumFractionDigits:2}); }
+function escapeHtml(s){ const d=document.createElement('div'); d.textContent=s==null?'':String(s); return d.innerHTML; }
+
+function pfSetDefaults(){
+  const t=new Date(); const y=t.getFullYear(), m=String(t.getMonth()+1).padStart(2,'0'), d=String(t.getDate()).padStart(2,'0');
+  const end=y+'-'+m+'-'+d;
+  document.getElementById('pfDate').value=end;
+  const startD=new Date(t); startD.setDate(startD.getDate()-30);
+  document.getElementById('pfFrom').value=startD.getFullYear()+'-'+String(startD.getMonth()+1).padStart(2,'0')+'-'+String(startD.getDate()).padStart(2,'0');
+  document.getElementById('pfTo').value=end;
+}
+
+function pfCalc(){
+  const p=parseFloat(document.getElementById('pfPurchase').value||'0')||0;
+  const s=parseFloat(document.getElementById('pfSale').value||'0')||0;
+  document.getElementById('pfProfit').value = rs(s-p);
+}
+document.getElementById('pfPurchase').addEventListener('input', pfCalc);
+document.getElementById('pfSale').addEventListener('input', pfCalc);
+
+async function pfLoad(){
+  const st=document.getElementById('pfStatus'); st.textContent='Loading…';
+  const u=new URL('/api/profits', window.location.origin);
+  const df=document.getElementById('pfFrom').value;
+  const dt=document.getElementById('pfTo').value;
+  if(df) u.searchParams.set('date_from', df);
+  if(dt) u.searchParams.set('date_to', dt);
+  const r=await fetch(u);
+  const d=await r.json();
+  if(!d.ok){ st.textContent=d.error||'Error'; document.getElementById('pfBody').innerHTML=''; return; }
+  document.getElementById('pfBody').innerHTML=(d.rows||[]).map(x=>`
+    <tr>
+      <td>${x.id}</td>
+      <td>${escapeHtml(x.date||'')}</td>
+      <td>${rs(x.purchase_amount)}</td>
+      <td>${rs(x.sale_amount)}</td>
+      <td><strong>${rs(x.profit)}</strong></td>
+      <td>${escapeHtml(x.description||'')}</td>
+    </tr>
+  `).join('');
+  document.getElementById('pfTotal').textContent = 'Total Profit: ' + rs(d.total_profit||0);
+  st.textContent='';
+}
+
+document.getElementById('pfSave').onclick = async ()=>{
+  const purchase_amount=parseFloat(document.getElementById('pfPurchase').value||'0');
+  const sale_amount=parseFloat(document.getElementById('pfSale').value||'0');
+  if(!(purchase_amount>0) || !(sale_amount>0)){ alert('Enter purchase and sale amounts'); return; }
+  const body={ purchase_amount, sale_amount, description: document.getElementById('pfDesc').value.trim(), date: document.getElementById('pfDate').value };
+  document.getElementById('pfSaveStatus').textContent='Saving…';
+  const r=await fetch('/api/profits', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(body) });
+  const d=await r.json();
+  if(!d.ok){ document.getElementById('pfSaveStatus').textContent=''; alert(d.error||'Failed'); return; }
+  document.getElementById('pfSaveStatus').textContent='Saved';
+  document.getElementById('pfPurchase').value='';
+  document.getElementById('pfSale').value='';
+  document.getElementById('pfDesc').value='';
+  pfCalc();
+  pfLoad();
+};
+
+document.getElementById('pfApply').onclick = pfLoad;
+document.getElementById('pfReset').onclick = ()=>{ pfSetDefaults(); pfLoad(); };
+
+document.addEventListener('DOMContentLoaded', ()=>{ pfSetDefaults(); pfCalc(); pfLoad(); });
+</script>
+{% endblock %}
+

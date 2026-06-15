@@ -1,0 +1,47 @@
+﻿<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Login - RMS(OT)</title>
+    <link rel="icon" href="{{ url_for('main.favicon') }}" sizes="any">
+    <link rel="icon" type="image/png" sizes="192x192" href="{{ url_for('main.brand_icon_192') }}">
+    <link rel="apple-touch-icon" sizes="192x192" href="{{ url_for('main.brand_icon_192') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+</head>
+<body class="login-page">
+    <div class="login-container">
+        <div class="login-branding">
+            <div class="login-logo"><img src="{{ url_for('main.brand_logo') }}" alt="RMS(OT)" style="max-height: 80px; width: auto;"></div>
+            <h1>WELCOME</h1>
+            <p class="login-tagline">Restaurant Management System</p>
+            <span class="login-version">Version 3.0</span>
+        </div>
+        <div class="login-form-panel">
+            <h3>Sign In</h3>
+            <p class="login-subtitle">Please enter your credentials to continue</p>
+            {% with messages = get_flashed_messages(with_categories=true) %}
+            {% if messages %}
+            {% for category, message in messages %}
+            <div class="flash flash-{{ category }}">{{ message }}</div>
+            {% endfor %}
+            {% endif %}
+            {% endwith %}
+            <form method="POST" action="{{ url_for('auth.login') }}" class="login-form">
+                <label for="username">Username</label>
+                <input type="text" id="username" name="username" placeholder="Enter your username" required autofocus>
+                <label for="password">Password</label>
+                <input type="password" id="password" name="password" placeholder="Enter your password" required>
+                <div class="login-options">
+                    <label class="checkbox-label">
+                        <input type="checkbox" name="remember" value="1"> Remember me
+                    </label>
+                </div>
+                <button type="submit" class="btn-login">SIGN IN</button>
+            </form>
+            <p class="login-footer">© 2025 RMS(OT). All rights reserved.</p>
+        </div>
+    </div>
+</body>
+</html>

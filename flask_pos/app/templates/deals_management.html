@@ -1,0 +1,354 @@
+﻿{% extends "base.html" %}
+{% block title %}Deal Management - RMS(OT){% endblock %}
+{% block page_title %}Deal Management{% endblock %}
+{% block content %}
+<div class="dm-page mgmt-page">
+  <h2 class="dm-title">🎯 Fast Food Deal Management</h2>
+
+  <div class="dm-tabs">
+    <button type="button" class="dm-tab active" data-tab="list">📋 Existing Deals</button>
+    <button type="button" class="dm-tab" data-tab="create">➕ Create New Deal</button>
+  </div>
+
+  <div id="dmPanelList" class="dm-panel">
+    <p class="mgmt-status" id="dmListStatus"></p>
+    <div class="table-wrapper mgmt-table-wrap">
+      <table class="data-table mgmt-table dm-table">
+        <thead>
+          <tr>
+            <th>Image</th>
+            <th>Deal Name</th>
+            <th>Description</th>
+            <th>Original</th>
+            <th>Deal Price</th>
+            <th>Discount %</th>
+            <th>Status</th>
+            <th>Items</th>
+            <th>Actions</th>
+          </tr>
+        </thead>
+        <tbody id="dmListBody"></tbody>
+      </table>
+    </div>
+  </div>
+
+  <div id="dmPanelCreate" class="dm-panel" style="display:none;">
+    <div class="dm-form-card">
+      <h3>Deal Information</h3>
+      <div class="dm-form-grid">
+        <label>Deal name</label>
+        <input type="text" id="dmName" class="dm-input" placeholder="e.g. Family Pack">
+        <label>Deal image</label>
+        <div style="display:flex; gap:10px; align-items:center; flex-wrap:wrap;">
+          <input type="file" id="dmImgFile" accept="image/*" class="dm-input" style="max-width:260px;">
+          <input type="text" id="dmImgPath" class="dm-input" placeholder="uploads/deals/..." readonly>
+          <button type="button" class="btn btn-secondary btn-sm" id="dmImgUpload">Upload</button>
+          <span class="dm-muted" id="dmImgMsg"></span>
+        </div>
+        <div style="margin-top:8px;">
+          <img id="dmImgPrev" src="" alt="" style="display:none;width:86px;height:86px;border-radius:14px;object-fit:cover;border:1px solid #e2e8f0;">
+        </div>
+        <label>Description</label>
+        <textarea id="dmDesc" class="dm-input" rows="2" placeholder="Describe the deal"></textarea>
+        <label>Original price (auto)</label>
+        <input type="text" id="dmOrig" class="dm-input" readonly value="Rs. 0.00">
+        <label>Discount % (auto)</label>
+        <input type="text" id="dmDisc" class="dm-input" readonly value="0.0%">
+        <label>Deal price</label>
+        <input type="number" step="0.01" id="dmDealPrice" class="dm-input" value="0">
+        <label>You save</label>
+        <strong id="dmSave" class="dm-save">Rs. 0.00</strong>
+      </div>
+    </div>
+    <div class="dm-form-card">
+      <h3>Deal items</h3>
+      <div class="dm-add-row">
+        <label>Menu item</label>
+        <select id="dmMenuItem" class="dm-input"></select>
+        <label>Size</label>
+        <select id="dmSize" class="dm-input"></select>
+        <label>Qty</label>
+        <input type="number" id="dmQty" class="dm-input" min="1" max="20" value="1" style="width:72px;">
+        <span id="dmUnitP" class="dm-unitp">Unit: Rs. 0.00</span>
+        <button type="button" class="btn btn-primary" id="dmAddLine">➕ Add item</button>
+      </div>
+      <table class="data-table">
+        <thead><tr><th>Item</th><th>Size</th><th>Qty</th><th>Unit</th><th>Line</th><th></th></tr></thead>
+        <tbody id="dmLinesBody"></tbody>
+      </table>
+      <button type="button" class="btn btn-primary dm-create-btn" id="dmCreateDeal">🎯 Create Deal</button>
+      <p class="dm-muted" id="dmEditHint" style="display:none;">Editing an existing deal — save updates it.</p>
+    </div>
+  </div>
+
+  <button type="button" class="oh-close-btn" onclick="window.close()">❌ Close</button>
+</div>
+{% endblock %}
+{% block scripts %}
+<script>
+let dmMenu = [];
+const dmLines = [];
+let dmEditingId = null;
+let dmImagePath = '';
+
+function escapeHtml(s) {
+  const d = document.createElement('div');
+  d.textContent = s == null ? '' : String(s);
+  return d.innerHTML;
+}
+
+function dmRecalc() {
+  let orig = 0;
+  dmLines.forEach(L => { orig += L.qty * L.unit_price; });
+  const dp = parseFloat(document.getElementById('dmDealPrice').value) || 0;
+  document.getElementById('dmOrig').value = 'Rs. ' + orig.toFixed(2);
+  let disc = 0;
+  if (orig > 0 && dp > 0 && dp < orig) disc = ((orig - dp) / orig) * 100;
+  document.getElementById('dmDisc').value = disc.toFixed(1) + '%';
+  document.getElementById('dmSave').textContent = 'Rs. ' + Math.max(0, orig - dp).toFixed(2);
+}
+
+function dmRenderLines() {
+  document.getElementById('dmLinesBody').innerHTML = dmLines.map((L, i) => `
+    <tr>
+      <td>${escapeHtml(L.name)}</td>
+      <td>${escapeHtml(L.size)}</td>
+      <td>${L.qty}</td>
+      <td>Rs. ${L.unit_price.toFixed(2)}</td>
+      <td>Rs. ${(L.qty * L.unit_price).toFixed(2)}</td>
+      <td><button type="button" class="btn btn-sm btn-secondary" data-rm="${i}">Remove</button></td>
+    </tr>`).join('');
+  dmRecalc();
+}
+
+document.getElementById('dmLinesBody').addEventListener('click', e => {
+  const b = e.target.closest('button[data-rm]');
+  if (!b) return;
+  dmLines.splice(parseInt(b.dataset.rm, 10), 1);
+  dmRenderLines();
+});
+
+document.getElementById('dmDealPrice').addEventListener('input', dmRecalc);
+
+async function dmUploadImage(){
+  const f = document.getElementById('dmImgFile').files?.[0];
+  if(!f){ alert('Choose an image'); return; }
+  document.getElementById('dmImgMsg').textContent='Uploading…';
+  const fd = new FormData();
+  fd.append('file', f);
+  if (dmEditingId) fd.append('deal_id', String(dmEditingId));
+  const r = await fetch('/api/deals-management/image', { method:'POST', body: fd });
+  const d = await r.json();
+  if(!d.ok){ document.getElementById('dmImgMsg').textContent=''; alert(d.error||'Upload failed'); return; }
+  dmImagePath = d.image_path || '';
+  document.getElementById('dmImgPath').value = dmImagePath;
+  document.getElementById('dmImgMsg').textContent='Uploaded';
+  const img=document.getElementById('dmImgPrev');
+  img.src = d.image_url || (dmImagePath ? ('/static/' + dmImagePath) : '');
+  img.style.display = dmImagePath ? 'inline-block' : 'none';
+}
+document.getElementById('dmImgUpload').addEventListener('click', dmUploadImage);
+document.getElementById('dmImgFile').addEventListener('change', () => { dmUploadImage(); });
+
+document.getElementById('dmMenuItem').addEventListener('change', () => {
+  const id = parseInt(document.getElementById('dmMenuItem').value, 10);
+  const m = dmMenu.find(x => x.id === id);
+  const sz = document.getElementById('dmSize');
+  sz.innerHTML = '';
+  if (!m) { document.getElementById('dmUnitP').textContent = 'Unit: Rs. 0.00'; return; }
+  if (m.sizes && m.sizes.length) {
+    m.sizes.forEach(s => {
+      sz.add(new Option(s.size_name + ' — Rs.' + s.base_price.toFixed(2), s.size_name));
+    });
+  } else {
+    sz.add(new Option('Standard — Rs.' + (m.base_price||0).toFixed(2), 'Standard'));
+  }
+  dmUpdateUnit();
+});
+
+document.getElementById('dmSize').addEventListener('change', dmUpdateUnit);
+
+function dmUpdateUnit() {
+  const id = parseInt(document.getElementById('dmMenuItem').value, 10);
+  const m = dmMenu.find(x => x.id === id);
+  if (!m) return;
+  const sn = document.getElementById('dmSize').value;
+  let up = m.base_price || 0;
+  if (m.sizes && m.sizes.length) {
+    const f = m.sizes.find(s => s.size_name === sn);
+    if (f) up = f.base_price;
+  }
+  document.getElementById('dmUnitP').textContent = 'Unit: Rs. ' + up.toFixed(2);
+}
+
+document.getElementById('dmAddLine').onclick = () => {
+  const id = parseInt(document.getElementById('dmMenuItem').value, 10);
+  const m = dmMenu.find(x => x.id === id);
+  if (!m) { alert('Select a menu item'); return; }
+  const sn = document.getElementById('dmSize').value || 'Standard';
+  let up = m.base_price || 0;
+  if (m.sizes && m.sizes.length) {
+    const f = m.sizes.find(s => s.size_name === sn);
+    if (f) up = f.base_price;
+  }
+  const qty = parseInt(document.getElementById('dmQty').value, 10) || 1;
+  dmLines.push({ menu_item_id: id, name: m.name, size: sn, qty, unit_price: up });
+  dmRenderLines();
+};
+
+function dmLoadMenu() {
+  return fetch('/api/deals-management/menu-items')
+    .then(r => r.json())
+    .then(d => {
+      if (!d.ok) return;
+      dmMenu = d.items || [];
+      const sel = document.getElementById('dmMenuItem');
+      sel.innerHTML = '<option value="">— Select —</option>' + dmMenu.map(m => `<option value="${m.id}">${escapeHtml(m.name)}</option>`).join('');
+      sel.dispatchEvent(new Event('change'));
+    });
+}
+
+async function dmLoadList() {
+  document.getElementById('dmListStatus').textContent = 'Loading…';
+  const r = await fetch('/api/deals-management/deals');
+  const d = await r.json();
+  if (!d.ok) { document.getElementById('dmListStatus').textContent = d.error || 'Error'; return; }
+  document.getElementById('dmListBody').innerHTML = (d.deals || []).map(x => `
+    <tr>
+      <td class="dm-img-cell">${x.image_url ? `<img src="${x.image_url}" alt="" class="dm-thumb" onerror="this.style.display='none'">` : '📷'}</td>
+      <td>${escapeHtml(x.name)}</td>
+      <td>${escapeHtml((x.description||'').slice(0,80))}</td>
+      <td>Rs. ${x.original_price.toFixed(2)}</td>
+      <td>Rs. ${x.deal_price.toFixed(2)}</td>
+      <td>${x.discount_percentage.toFixed(1)}%</td>
+      <td>${x.is_active ? '<span class="dm-active">Active</span>' : '<span class="dm-inactive">Inactive</span>'}</td>
+      <td class="dm-cell-items">${escapeHtml(x.items_summary || '')}</td>
+      <td>
+        <button type="button" class="btn btn-sm btn-primary" data-eid="${x.id}">Edit</button>
+        <button type="button" class="btn btn-sm btn-secondary" data-tid="${x.id}">Toggle</button>
+        <button type="button" class="btn btn-sm btn-secondary" data-did="${x.id}">Delete</button>
+      </td>
+    </tr>`).join('');
+  document.getElementById('dmListStatus').textContent = '';
+}
+
+document.getElementById('dmListBody').addEventListener('click', async e => {
+  const ed = e.target.closest('[data-eid]');
+  const tg = e.target.closest('[data-tid]');
+  const del = e.target.closest('[data-did]');
+  if (tg) {
+    const r = await fetch('/api/deals-management/deals/' + tg.dataset.tid + '/toggle', { method: 'POST' });
+    const d = await r.json();
+    if (!d.ok) alert(d.error); else dmLoadList();
+  }
+  if (del) {
+    if (!confirm('Delete this deal?')) return;
+    const r = await fetch('/api/deals-management/deals/' + del.dataset.did, { method: 'DELETE' });
+    const d = await r.json();
+    if (!d.ok) alert(d.error); else dmLoadList();
+  }
+  if (ed) {
+    fetch('/api/deals-management/deals/' + ed.dataset.eid)
+      .then(r => r.json())
+      .then(d => {
+        if (!d.ok || !d.deal) { alert(d.error); return; }
+        const deal = d.deal;
+        dmLoadMenu().then(() => {
+          dmEditingId = deal.id;
+          document.getElementById('dmName').value = deal.name;
+          document.getElementById('dmDesc').value = deal.description || '';
+          document.getElementById('dmDealPrice').value = String(deal.deal_price);
+          dmImagePath = (deal.image_path || '');
+          document.getElementById('dmImgPath').value = dmImagePath;
+          document.getElementById('dmImgMsg').textContent = '';
+          const img=document.getElementById('dmImgPrev');
+          img.src = deal.image_url || (dmImagePath ? ('/static/' + dmImagePath) : '');
+          img.style.display = (deal.image_url || dmImagePath) ? 'inline-block' : 'none';
+          dmLines.length = 0;
+          (deal.items || []).forEach(it => {
+            const m = dmMenu.find(x => x.id === it.menu_item_id);
+            dmLines.push({
+              menu_item_id: it.menu_item_id,
+              name: m ? m.name : ('Item ' + it.menu_item_id),
+              size: it.size || 'Standard',
+              qty: it.quantity,
+              unit_price: it.unit_price,
+            });
+          });
+          dmRenderLines();
+          document.getElementById('dmCreateDeal').textContent = '🎯 Update Deal';
+          document.getElementById('dmEditHint').style.display = 'block';
+          document.querySelector('.dm-tab[data-tab="create"]').click();
+        });
+      });
+  }
+});
+
+function dmResetCreateForm() {
+  dmEditingId = null;
+  dmImagePath = '';
+  document.getElementById('dmImgFile').value = '';
+  document.getElementById('dmImgPath').value = '';
+  document.getElementById('dmImgMsg').textContent = '';
+  document.getElementById('dmImgPrev').style.display = 'none';
+  dmLines.length = 0;
+  dmRenderLines();
+  document.getElementById('dmName').value = '';
+  document.getElementById('dmDesc').value = '';
+  document.getElementById('dmDealPrice').value = '0';
+  document.getElementById('dmCreateDeal').textContent = '🎯 Create Deal';
+  document.getElementById('dmEditHint').style.display = 'none';
+}
+
+document.getElementById('dmCreateDeal').onclick = async () => {
+  const name = document.getElementById('dmName').value.trim();
+  const deal_price = parseFloat(document.getElementById('dmDealPrice').value) || 0;
+  if (!name) { alert('Enter deal name'); return; }
+  if (!dmLines.length) { alert('Add at least one item'); return; }
+  const items = dmLines.map(L => ({
+    menu_item_id: L.menu_item_id,
+    size: L.size,
+    quantity: L.qty,
+    unit_price: L.unit_price,
+  }));
+  const payload = {
+    name,
+    description: document.getElementById('dmDesc').value,
+    deal_price,
+    image_path: dmImagePath || null,
+    items,
+  };
+  const url = dmEditingId ? ('/api/deals-management/deals/' + dmEditingId) : '/api/deals-management/deals';
+  const method = dmEditingId ? 'PUT' : 'POST';
+  if (dmEditingId) payload.items = items;
+  const r = await fetch(url, {
+    method,
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(dmEditingId ? { name: payload.name, description: payload.description, deal_price: payload.deal_price, items: payload.items, image_path: payload.image_path } : payload),
+  });
+  const d = await r.json();
+  if (!d.ok) { alert(d.error); return; }
+  alert(dmEditingId ? 'Deal updated.' : 'Deal created.');
+  dmResetCreateForm();
+  dmLoadList();
+  document.querySelector('.dm-tab[data-tab="list"]').click();
+};
+
+document.querySelectorAll('.dm-tab').forEach(t => {
+  t.addEventListener('click', () => {
+    document.querySelectorAll('.dm-tab').forEach(x => x.classList.remove('active'));
+    t.classList.add('active');
+    const tab = t.dataset.tab;
+    document.getElementById('dmPanelList').style.display = tab === 'list' ? 'block' : 'none';
+    document.getElementById('dmPanelCreate').style.display = tab === 'create' ? 'block' : 'none';
+    if (tab === 'create') dmLoadMenu();
+    if (tab === 'create' && !dmEditingId) dmResetCreateForm();
+  });
+});
+
+document.addEventListener('DOMContentLoaded', () => {
+  dmLoadList();
+  dmLoadMenu();
+});
+</script>
+{% endblock %}

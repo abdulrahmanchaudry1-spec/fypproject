@@ -1,0 +1,91 @@
+﻿<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{% block title %}RMS(OT){% endblock %}</title>
+    <link rel="icon" href="{{ url_for('main.favicon') }}" sizes="any">
+    <link rel="icon" type="image/png" sizes="192x192" href="{{ url_for('main.brand_icon_192') }}">
+    <link rel="apple-touch-icon" sizes="192x192" href="{{ url_for('main.brand_icon_192') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+    {% block head %}{% endblock %}
+</head>
+<body class="app-shell">
+    <button type="button" class="sidebar-toggle" id="sidebarToggle" aria-label="Open navigation menu" aria-expanded="false" aria-controls="appSidebar">☰</button>
+    <div class="sidebar-backdrop" id="sidebarBackdrop" aria-hidden="true"></div>
+    <div class="app-container">
+        <!-- Sidebar - same order and panels as PyQt main_window -->
+        <aside class="sidebar" id="appSidebar">
+            <div class="sidebar-brand">
+                <img src="{{ url_for('main.brand_logo') }}" alt="RMS(OT)" class="sidebar-brand-img">
+                <span class="sidebar-logo-mark">RMS</span>
+                <div class="sidebar-brand-text">
+                    <span class="sidebar-app-name">(OT)</span>
+                    <span class="sidebar-app-tag">Restaurant</span>
+                </div>
+            </div>
+            <div class="sidebar-header">
+                <div class="user-avatar">{{ current_user.full_name[0] if current_user.full_name else 'U' }}</div>
+                <h3 class="user-greeting">{{ current_user.first_name or current_user.username }}</h3>
+                <p class="user-role">{{ current_user.role.value }}</p>
+            </div>
+            <div class="sidebar-search">
+                <span class="sidebar-search-icon" aria-hidden="true">🔎</span>
+                <input type="text" placeholder="Filter navigation…" id="sidebarFilter" class="search-input" autocomplete="off">
+            </div>
+            <nav class="sidebar-nav" aria-label="Main navigation">
+                {% for category, items in nav_categories.items() %}
+                <div class="nav-category" data-category="{{ category }}">
+                    <button class="category-header" type="button"><span class="category-dot"></span>{{ category }}</button>
+                    <div class="category-items">
+                        {% for item in items %}
+                        {% set nav_icon = nav_icon_map[item] if nav_icon_map and item in nav_icon_map else '📋' %}
+                        {% if item == "Logout" %}
+                        <a href="{{ url_for('auth.logout') }}" class="nav-item nav-item-logout">
+                            <span class="nav-icon">{{ nav_icon }}</span><span class="nav-label">{{ item }}</span>
+                        </a>
+                        {% elif item in nav_url_map %}
+                        <a href="{{ url_for(nav_url_map[item]) }}" 
+                           class="nav-item {% if request.endpoint == nav_url_map[item] %}active{% endif %}">
+                            <span class="nav-icon">{{ nav_icon }}</span><span class="nav-label">{{ item }}</span>
+                        </a>
+                        {% else %}
+                        <span class="nav-item nav-item-disabled"><span class="nav-icon">{{ nav_icon }}</span><span class="nav-label">{{ item }}</span></span>
+                        {% endif %}
+                        {% endfor %}
+                    </div>
+                </div>
+                {% endfor %}
+            </nav>
+        </aside>
+
+        <!-- Main Content -->
+        <main class="main-content">
+            <header class="top-header">
+                <h1 class="page-title">{% block page_title %}RMS(OT){% endblock %}</h1>
+                <div class="header-actions">
+                    <span class="status-badge" id="registerStatus">Loading...</span>
+                    <a href="{{ url_for('auth.logout') }}" class="btn-logout">Logout</a>
+                </div>
+            </header>
+
+            {% with messages = get_flashed_messages(with_categories=true) %}
+            {% if messages %}
+            <div class="flash-messages">
+                {% for category, message in messages %}
+                <div class="flash flash-{{ category }}">{{ message }}</div>
+                {% endfor %}
+            </div>
+            {% endif %}
+            {% endwith %}
+
+            <div class="content-panel {% block content_panel_class %}{% endblock %}">
+                {% block content %}{% endblock %}
+            </div>
+        </main>
+    </div>
+    <script src="{{ url_for('static', filename='js/main.js') }}"></script>
+    {% block scripts %}{% endblock %}
+</body>
+</html>

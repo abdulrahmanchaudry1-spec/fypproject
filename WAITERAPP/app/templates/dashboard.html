@@ -1,0 +1,151 @@
+{% extends 'base.html' %}
+{% block title %}Dashboard — RMS(OT) Waiter{% endblock %}
+
+{% block content %}
+<!-- Stats Grid -->
+<div class="stats-grid" id="statsGrid">
+    <div class="stat-card">
+        <div class="stat-icon tables"><i class="fas fa-chair"></i></div>
+        <div class="stat-info">
+            <div class="stat-value" id="statAvailable">-</div>
+            <div class="stat-label">Available tables</div>
+        </div>
+    </div>
+    <div class="stat-card">
+        <div class="stat-icon occupied"><i class="fas fa-users"></i></div>
+        <div class="stat-info">
+            <div class="stat-value" id="statOccupied">-</div>
+            <div class="stat-label">Occupied tables</div>
+        </div>
+    </div>
+    <div class="stat-card">
+        <div class="stat-icon orders"><i class="fas fa-receipt"></i></div>
+        <div class="stat-info">
+            <div class="stat-value" id="statOrdersToday">-</div>
+            <div class="stat-label">My orders today</div>
+        </div>
+    </div>
+    <div class="stat-card">
+        <div class="stat-icon revenue"><i class="fas fa-coins"></i></div>
+        <div class="stat-info">
+            <div class="stat-value" id="statSalesToday">-</div>
+            <div class="stat-label">Sales today (gross)</div>
+            <div class="stat-sublabel" id="statPaidHint" style="display:none;font-size:0.68rem;color:var(--text-secondary);margin-top:4px;"></div>
+        </div>
+    </div>
+</div>
+
+<!-- Quick Actions -->
+<div class="quick-actions">
+    <a href="{{ url_for('waiter.new_order') }}" class="btn btn-primary btn-lg">
+        <i class="fas fa-plus-circle"></i> New Order
+    </a>
+    <a href="{{ url_for('waiter.tables') }}" class="btn btn-info btn-lg">
+        <i class="fas fa-chair"></i> Manage Tables
+    </a>
+</div>
+
+<!-- Active Orders Section -->
+<div class="card" style="margin-bottom:16px;">
+    <div class="card-header">
+        <span><i class="fas fa-fire" style="color:var(--accent);margin-right:8px;"></i>Active Orders</span>
+        <a href="{{ url_for('waiter.orders') }}" style="font-size:0.8rem;color:var(--accent);text-decoration:none;font-weight:600;">View All →</a>
+    </div>
+    <div class="card-body" id="activeOrdersList" style="max-height:400px;overflow-y:auto;">
+        <div class="loading-spinner"><div class="spinner"></div></div>
+    </div>
+</div>
+
+<!-- Tables Quick View -->
+<div class="card">
+    <div class="card-header">
+        <span><i class="fas fa-th" style="color:var(--info);margin-right:8px;"></i>Tables Overview</span>
+        <a href="{{ url_for('waiter.tables') }}" style="font-size:0.8rem;color:var(--accent);text-decoration:none;font-weight:600;">Manage →</a>
+    </div>
+    <div class="card-body">
+        <div class="tables-grid" id="tablesQuickView">
+            <div class="loading-spinner"><div class="spinner"></div></div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+    async function loadDashboard() {
+        try {
+            // Load stats
+            const stats = await apiGet('/stats');
+            document.getElementById('statAvailable').textContent = stats.tables.available;
+            document.getElementById('statOccupied').textContent = stats.tables.occupied;
+            if (stats.orders) {
+                document.getElementById('statOrdersToday').textContent = stats.orders.total_today ?? 0;
+            }
+            const gross = (stats.revenue && (stats.revenue.today_gross != null ? stats.revenue.today_gross : stats.revenue.today)) ?? 0;
+            document.getElementById('statSalesToday').textContent = formatCurrency(gross);
+            const paid = stats.revenue && stats.revenue.today_paid;
+            const paidEl = document.getElementById('statPaidHint');
+            if (paidEl && paid != null && paid > 0) {
+                paidEl.textContent = 'Paid in POS: ' + formatCurrency(paid);
+                paidEl.style.display = 'block';
+            } else if (paidEl) {
+                paidEl.style.display = 'none';
+            }
+
+            // Load active orders
+            const ordersData = await apiGet('/orders?status=pending&today=true');
+            const preparingData = await apiGet('/orders?status=preparing&today=true');
+            const readyData = await apiGet('/orders?status=ready&today=true');
+            
+            const allOrders = [
+                ...ordersData.orders,
+                ...preparingData.orders,
+                ...readyData.orders
+            ].sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
+
+            const ordersList = document.getElementById('activeOrdersList');
+            if (allOrders.length === 0) {
+                ordersList.innerHTML = `
+                    <div class="empty-state">
+                        <i class="fas fa-clipboard-check"></i>
+                        <p>No active orders right now</p>
+                    </div>`;
+            } else {
+                ordersList.innerHTML = allOrders.map(order => `
+                    <div class="order-card" onclick="window.location.href='/order/${order.id}'">
+                        <div class="order-status-dot ${order.order_status}"></div>
+                        <div class="order-info">
+                            <div class="order-number">${order.order_number}</div>
+                            <div class="order-meta">
+                                <span><i class="fas fa-chair"></i> ${order.table_number || 'Takeaway'}</span>
+                                <span><i class="fas fa-clock"></i> ${formatTime(order.created_at)}</span>
+                                <span><i class="fas fa-list"></i> ${order.items.length} items</span>
+                            </div>
+                        </div>
+                        <span class="order-status-badge ${order.order_status}">${order.order_status}</span>
+                    </div>
+                `).join('');
+            }
+
+            // Load tables quick view
+            const tablesData = await apiGet('/tables');
+            const tablesGrid = document.getElementById('tablesQuickView');
+            tablesGrid.innerHTML = tablesData.tables.map(table => `
+                <div class="table-card ${table.status}" onclick="window.location.href='${table.status === 'available' ? '/new-order/' + table.id : '/tables'}'">
+                    <div class="table-icon"><i class="fas fa-${table.status === 'occupied' ? 'users' : 'chair'}"></i></div>
+                    <div class="table-number">${table.table_number}</div>
+                    <div class="table-capacity"><i class="fas fa-user"></i> ${table.capacity}</div>
+                    <span class="table-status-badge">${table.status}</span>
+                </div>
+            `).join('');
+
+        } catch (error) {
+            console.error('Dashboard load error:', error);
+        }
+    }
+
+    loadDashboard();
+    setInterval(loadDashboard, 15000); // Refresh every 15 seconds
+</script>
+{% endblock %}
+

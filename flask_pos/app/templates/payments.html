@@ -1,0 +1,124 @@
+{% extends "base.html" %}
+{% block title %}Payments - RMS(OT){% endblock %}
+{% block page_title %}Payments{% endblock %}
+{% block content %}
+<div class="exp-page mgmt-page">
+  <p class="exp-lead">Bank transactions (Pay / Add) and customer payments — same logic as desktop Payments.</p>
+  <div id="payRegWarn" class="exp-reg-warn" style="display:none;">
+    <strong>Cash register is closed.</strong> Open the register from CashBook before adding payments.
+  </div>
+
+  <div class="exp-form-card">
+    <h3 class="exp-section-title">Bank Payment / Add Balance</h3>
+    <div class="exp-form-grid">
+      <label>Bank</label>
+      <select id="payBank" class="exp-input"></select>
+      <label>Action</label>
+      <select id="payBankAction" class="exp-input">
+        <option value="pay">Pay Payment</option>
+        <option value="add">Add Payment</option>
+      </select>
+      <label>Amount</label>
+      <input type="number" step="0.01" min="0" id="payBankAmount" class="exp-input" placeholder="Enter amount">
+      <label>Description</label>
+      <input type="text" id="payBankDesc" class="exp-input" maxlength="255" placeholder="Optional">
+    </div>
+    <div class="exp-form-actions">
+      <button type="button" class="btn btn-primary" id="payBankSave">Save</button>
+      <span class="mgmt-status" id="payBankStatus"></span>
+    </div>
+  </div>
+
+  <div class="exp-form-card">
+    <h3 class="exp-section-title">Customer Payment</h3>
+    <div class="exp-form-grid">
+      <label>Customer</label>
+      <select id="payCust" class="exp-input"></select>
+      <label>Method</label>
+      <select id="payCustMethod" class="exp-input">
+        <option value="hard">Hard Cash</option>
+        <option value="bank">Bank</option>
+      </select>
+      <label id="payCustBankLabel">Bank</label>
+      <select id="payCustBank" class="exp-input"></select>
+      <label>Amount</label>
+      <input type="number" step="0.01" min="0" id="payCustAmount" class="exp-input" placeholder="Enter amount">
+      <label>Description</label>
+      <input type="text" id="payCustDesc" class="exp-input" maxlength="255" placeholder="Optional">
+    </div>
+    <div class="exp-form-actions">
+      <button type="button" class="btn btn-primary" id="payCustSave">Save</button>
+      <span class="mgmt-status" id="payCustStatus"></span>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+function escapeHtml(s){ const d=document.createElement('div'); d.textContent=s==null?'':String(s); return d.innerHTML; }
+
+let payOpts = null;
+
+function payToggleCustBank(){
+  const m = document.getElementById('payCustMethod').value;
+  document.getElementById('payCustBankLabel').style.display = m==='bank' ? '' : 'none';
+  document.getElementById('payCustBank').style.display = m==='bank' ? '' : 'none';
+}
+
+async function payLoadOptions(){
+  const r = await fetch('/api/payments/options');
+  const d = await r.json();
+  if(!d.ok){ throw new Error(d.error||'Options failed'); }
+  payOpts = d;
+  document.getElementById('payRegWarn').style.display = d.register_open ? 'none' : 'block';
+  document.getElementById('payBank').innerHTML = '<option value="">Select bank</option>' + (d.banks||[]).map(b=>`<option value="${b.id}">${escapeHtml(b.name)} — Rs.${Number(b.balance).toFixed(2)}</option>`).join('');
+  document.getElementById('payCustBank').innerHTML = '<option value="">Select bank</option>' + (d.banks||[]).map(b=>`<option value="${b.id}">${escapeHtml(b.name)} — Rs.${Number(b.balance).toFixed(2)}</option>`).join('');
+  document.getElementById('payCust').innerHTML = '<option value="">Select customer</option>' + (d.customers||[]).map(c=>`<option value="${c.id}">${escapeHtml(c.name)} — Credit Rs.${Number(c.credit).toFixed(2)}</option>`).join('');
+}
+
+document.getElementById('payCustMethod').addEventListener('change', payToggleCustBank);
+payToggleCustBank();
+
+document.getElementById('payBankSave').onclick = async () => {
+  const bank_id = parseInt(document.getElementById('payBank').value||'0',10);
+  const action = document.getElementById('payBankAction').value;
+  const amount = parseFloat(document.getElementById('payBankAmount').value||'0');
+  const description = document.getElementById('payBankDesc').value.trim();
+  if(!bank_id){ alert('Select a bank'); return; }
+  if(!(amount>0)){ alert('Enter amount'); return; }
+  document.getElementById('payBankStatus').textContent='Saving…';
+  const r = await fetch('/api/payments/bank', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ bank_id, action, amount, description }) });
+  const d = await r.json();
+  if(!d.ok){ document.getElementById('payBankStatus').textContent=''; alert(d.error||'Failed'); return; }
+  document.getElementById('payBankStatus').textContent='Saved';
+  document.getElementById('payBankAmount').value='';
+  document.getElementById('payBankDesc').value='';
+  payLoadOptions();
+};
+
+document.getElementById('payCustSave').onclick = async () => {
+  const customer_id = parseInt(document.getElementById('payCust').value||'0',10);
+  const method = document.getElementById('payCustMethod').value;
+  const bank_id = method==='bank' ? parseInt(document.getElementById('payCustBank').value||'0',10) : null;
+  const amount = parseFloat(document.getElementById('payCustAmount').value||'0');
+  const description = document.getElementById('payCustDesc').value.trim();
+  if(!customer_id){ alert('Select a customer'); return; }
+  if(!(amount>0)){ alert('Enter amount'); return; }
+  if(method==='bank' && !bank_id){ alert('Select bank'); return; }
+  document.getElementById('payCustStatus').textContent='Saving…';
+  const r = await fetch('/api/payments/customer', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ customer_id, method, bank_id, amount, description }) });
+  const d = await r.json();
+  if(!d.ok){ document.getElementById('payCustStatus').textContent=''; alert(d.error||'Failed'); return; }
+  document.getElementById('payCustStatus').textContent='Saved';
+  document.getElementById('payCustAmount').value='';
+  document.getElementById('payCustDesc').value='';
+  payLoadOptions();
+};
+
+document.addEventListener('DOMContentLoaded', () => {
+  payLoadOptions().catch(e => alert(e.message));
+});
+</script>
+{% endblock %}
+

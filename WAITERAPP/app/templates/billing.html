@@ -1,0 +1,214 @@
+{% extends 'base.html' %}
+{% block title %}Bill — RMS(OT) Waiter{% endblock %}
+
+{% block content %}
+<div class="page-header no-print">
+    <div>
+        <a href="/order/{{ order_id }}" style="color:var(--text-secondary);text-decoration:none;font-size:0.85rem;">
+            <i class="fas fa-arrow-left"></i> Back to Order
+        </a>
+        <h2 style="font-size:1.3rem;font-weight:800;margin-top:6px;">
+            <i class="fas fa-file-invoice-dollar" style="color:var(--accent);margin-right:8px;"></i>Bill / Receipt
+        </h2>
+    </div>
+    <div class="actions-row">
+        <button class="btn btn-primary" onclick="window.print()">
+            <i class="fas fa-print"></i> Print Bill
+        </button>
+        <button class="btn btn-success" onclick="completeBilling()" id="payBtn">
+            <i class="fas fa-check-circle"></i> Mark Paid
+        </button>
+    </div>
+</div>
+
+<!-- Payment Method Selection -->
+<div class="card no-print" style="margin-bottom:16px;">
+    <div class="card-body">
+        <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;">
+            <span style="font-weight:700;font-size:0.9rem;margin-right:8px;">Payment Method:</span>
+            <button class="btn btn-outline payment-method active" data-method="cash" onclick="selectPayment('cash', this)">
+                <i class="fas fa-money-bill-wave"></i> Cash
+            </button>
+            <button class="btn btn-outline payment-method" data-method="card" onclick="selectPayment('card', this)">
+                <i class="fas fa-credit-card"></i> Card
+            </button>
+            <button class="btn btn-outline payment-method" data-method="online" onclick="selectPayment('online', this)">
+                <i class="fas fa-mobile-alt"></i> Online
+            </button>
+        </div>
+    </div>
+</div>
+
+<!-- Receipt -->
+<div class="receipt-container" id="receiptContainer">
+    <div class="loading-spinner"><div class="spinner"></div></div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+    const orderId = {{ order_id }};
+    let selectedPayment = 'cash';
+    let orderData = null;
+
+    async function loadBill() {
+        try {
+            const data = await apiGet(`/orders/${orderId}`);
+            orderData = data.order;
+            const company = data.company;
+            
+            renderReceipt(orderData, company);
+            
+            // Update pay button if already paid
+            if (orderData.payment_status === 'paid') {
+                document.getElementById('payBtn').innerHTML = '<i class="fas fa-check"></i> Already Paid';
+                document.getElementById('payBtn').disabled = true;
+                document.getElementById('payBtn').className = 'btn btn-outline';
+            }
+        } catch (error) {
+            document.getElementById('receiptContainer').innerHTML = `
+                <div class="empty-state"><i class="fas fa-exclamation-triangle"></i><p>Error loading bill</p></div>`;
+        }
+    }
+
+    function renderReceipt(order, company) {
+        const now = new Date();
+        const dateStr = now.toLocaleDateString('en-PK', { year: 'numeric', month: 'long', day: 'numeric' });
+        const timeStr = now.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', hour12: true });
+        
+        document.getElementById('receiptContainer').innerHTML = `
+            <div class="receipt-header">
+                <h2>${company ? company.name : 'Restaurant'}</h2>
+                ${company ? `<p>${company.address}</p>` : ''}
+                ${company ? `<p>Tel: ${company.phone}</p>` : ''}
+            </div>
+            
+            <div class="receipt-body">
+                <div class="receipt-info-row">
+                    <span>Order #</span>
+                    <span style="font-weight:700;">${order.order_number}</span>
+                </div>
+                <div class="receipt-info-row">
+                    <span>Date</span>
+                    <span>${dateStr}</span>
+                </div>
+                <div class="receipt-info-row">
+                    <span>Time</span>
+                    <span>${timeStr}</span>
+                </div>
+                ${order.table_number ? `
+                <div class="receipt-info-row">
+                    <span>Table</span>
+                    <span style="font-weight:700;">${order.table_number}</span>
+                </div>` : ''}
+                <div class="receipt-info-row">
+                    <span>Type</span>
+                    <span>${order.order_type === 'dine_in' ? 'Dine In' : order.order_type === 'takeaway' ? 'Takeaway' : 'Delivery'}</span>
+                </div>
+                ${order.waiter_name ? `
+                <div class="receipt-info-row">
+                    <span>Served By</span>
+                    <span>${order.waiter_name}</span>
+                </div>` : ''}
+                
+                <hr class="receipt-divider">
+                
+                <table class="receipt-items-table">
+                    <thead>
+                        <tr>
+                            <th>Item</th>
+                            <th style="text-align:center;">Qty</th>
+                            <th style="text-align:right;">Amount</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        ${order.items.map(item => `
+                            <tr>
+                                <td>
+                                    ${item.item_name}
+                                    <br><small style="color:var(--text-secondary);">${item.size} @ ${formatCurrency(item.unit_price)}</small>
+                                </td>
+                                <td style="text-align:center;font-weight:600;">${item.quantity}</td>
+                                <td style="text-align:right;font-weight:600;">${formatCurrency(item.total_price)}</td>
+                            </tr>
+                        `).join('')}
+                    </tbody>
+                </table>
+                
+                <hr class="receipt-divider">
+                
+                <div class="receipt-total-section">
+                    <div class="receipt-total-row">
+                        <span>Subtotal</span>
+                        <span>${formatCurrency(order.subtotal)}</span>
+                    </div>
+                    ${order.discount_amount > 0 ? `
+                    <div class="receipt-total-row" style="color:var(--success);">
+                        <span>Discount (${order.discount_percentage}%)</span>
+                        <span>-${formatCurrency(order.discount_amount)}</span>
+                    </div>` : ''}
+                    ${order.tax_amount > 0 ? `
+                    <div class="receipt-total-row">
+                        <span>Tax</span>
+                        <span>${formatCurrency(order.tax_amount)}</span>
+                    </div>` : ''}
+                    ${order.additional_charges > 0 ? `
+                    <div class="receipt-total-row">
+                        <span>Additional Charges</span>
+                        <span>${formatCurrency(order.additional_charges)}</span>
+                    </div>` : ''}
+                    ${order.delivery_fee > 0 ? `
+                    <div class="receipt-total-row">
+                        <span>Delivery Fee</span>
+                        <span>${formatCurrency(order.delivery_fee)}</span>
+                    </div>` : ''}
+                    
+                    <div class="receipt-total-row grand">
+                        <span>TOTAL</span>
+                        <span>${formatCurrency(order.total_amount)}</span>
+                    </div>
+                    
+                    ${order.payment_status === 'paid' ? `
+                    <div style="text-align:center;margin-top:12px;padding:8px;background:var(--success-light);border-radius:8px;">
+                        <span style="font-weight:700;color:var(--success);"><i class="fas fa-check-circle"></i> PAID - ${order.payment_method.toUpperCase()}</span>
+                    </div>` : ''}
+                </div>
+            </div>
+            
+            <div class="receipt-footer">
+                <p style="font-weight:600;">Thank you for dining with us!</p>
+                <p style="margin-top:4px;">Have a great day!</p>
+                ${company && company.email ? `<p style="margin-top:8px;">${company.email}</p>` : ''}
+            </div>
+        `;
+    }
+
+    function selectPayment(method, btn) {
+        selectedPayment = method;
+        document.querySelectorAll('.payment-method').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+    }
+
+    async function completeBilling() {
+        try {
+            const result = await apiPost(`/orders/${orderId}/bill`, {
+                payment_method: selectedPayment
+            });
+            
+            if (result.success) {
+                showToast('Payment recorded successfully!', 'success');
+                loadBill();
+                
+                document.getElementById('payBtn').innerHTML = '<i class="fas fa-check"></i> Paid';
+                document.getElementById('payBtn').disabled = true;
+                document.getElementById('payBtn').className = 'btn btn-outline';
+            }
+        } catch (error) {
+            showToast('Error processing payment', 'error');
+        }
+    }
+
+    loadBill();
+</script>
+{% endblock %}
+

@@ -1,0 +1,659 @@
+﻿{% extends "base.html" %}
+{% block title %}Menu Management - RMS(OT){% endblock %}
+{% block page_title %}Menu Management{% endblock %}
+{% block content %}
+<div class="mm-view">
+  <div class="mm-header">
+    <h2>🍔 Fast Food Menu Management</h2>
+    <div class="mm-header-actions">
+      <button type="button" id="customerAppSyncBtn" class="mm-header-link mm-sync-btn" onclick="syncCustomerApp()">📱 Sync to customer app</button>
+      <a href="/ingredients" class="mm-header-link">🥗 Ingredients & Stock</a>
+    </div>
+  </div>
+
+  <div class="mm-tabs">
+    <button type="button" class="mm-tab active" data-tab="items">Menu Items</button>
+    <button type="button" class="mm-tab" data-tab="categories">Categories</button>
+    <button type="button" class="mm-tab" data-tab="sizes">Sizes & Pricing</button>
+  </div>
+
+  <!-- Tab 1: Menu Items -->
+  <div class="mm-tab-content active" id="tab-items">
+    <div class="mm-toolbar">
+      <button type="button" class="mm-btn mm-btn-green" onclick="openItemModal()">➕ Add New Fast Food Item</button>
+      <button type="button" class="mm-btn mm-btn-blue" onclick="loadMenuItems()">🔄 Refresh</button>
+      <span class="mm-spacer"></span>
+      <span class="mm-search-icon">🔍</span>
+      <input type="text" id="itemsSearch" class="mm-search-input" placeholder="Search fast food items... (min 2 characters)">
+    </div>
+    <div class="mm-table-wrap">
+      <table class="mm-table">
+        <thead><tr><th>ID</th><th>Image</th><th>Name</th><th>Category</th><th>Base Price</th><th>Sizes</th><th>Actions</th></tr></thead>
+        <tbody id="menuItemsBody"></tbody>
+      </table>
+    </div>
+    <div class="mm-pagination">
+      <span id="itemsPageInfo">Page 1 of 1</span>
+      <div>
+        <button type="button" id="itemsPrevBtn" class="mm-pag-btn" disabled>◀ Previous</button>
+        <button type="button" id="itemsNextBtn" class="mm-pag-btn">Next ▶</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Tab 2: Categories -->
+  <div class="mm-tab-content" id="tab-categories">
+    <div class="mm-toolbar mm-toolbar-purple">
+      <button type="button" class="mm-btn mm-btn-green" onclick="openCategoryModal()">➕ Add Category</button>
+      <button type="button" class="mm-btn mm-btn-blue" onclick="loadCategories()">🔄 Refresh</button>
+      <span class="mm-spacer"></span>
+      <span class="mm-search-icon">🔍</span>
+      <input type="text" id="categoriesSearch" class="mm-search-input" placeholder="Search categories...">
+    </div>
+    <div class="mm-table-wrap">
+      <table class="mm-table">
+        <thead><tr><th>ID</th><th>Name</th><th>Description</th><th>Actions</th></tr></thead>
+        <tbody id="categoriesBody"></tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- Tab 3: Sizes & Pricing -->
+  <div class="mm-tab-content" id="tab-sizes">
+    <div class="mm-toolbar mm-toolbar-teal">
+      <button type="button" class="mm-btn mm-btn-green" onclick="openSizeModal()">➕ Add Size</button>
+      <button type="button" class="mm-btn mm-btn-blue" onclick="loadSizes()">🔄 Refresh</button>
+      <span class="mm-spacer"></span>
+      <span class="mm-search-icon">🔍</span>
+      <input type="text" id="sizesSearch" class="mm-search-input" placeholder="Search sizes (item / size / price)...">
+    </div>
+    <div class="mm-table-wrap">
+      <table class="mm-table">
+        <thead><tr><th>ID</th><th>Fast Food Item</th><th>Size</th><th>Description</th><th>Price</th><th>Actions</th></tr></thead>
+        <tbody id="sizesBody"></tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+<!-- Item Modal (with Recipe/Ingredients like POS) -->
+<div id="itemModal" class="mm-modal" style="display:none;" role="dialog" aria-modal="true" aria-labelledby="itemModalTitle" onclick="if(event.target===this)closeItemModal()">
+  <div class="mm-modal-content mm-modal-wide">
+    <div class="mm-modal-head">
+      <h3 id="itemModalTitle">Add New Fast Food Item</h3>
+      <button type="button" class="mm-modal-close" onclick="closeItemModal()" aria-label="Close">&times;</button>
+    </div>
+    <div class="mm-modal-scroll">
+      <div class="mm-form mm-form-grid">
+        <label>Name <input type="text" id="itemName" placeholder="Enter fast food item name" autocomplete="off"></label>
+        <label>Code <input type="text" id="itemCode" placeholder="Unique code (optional)" autocomplete="off"></label>
+        <label>Category <select id="itemCategory"></select></label>
+        <label>Base Price (Rs.) <input type="number" id="itemPrice" step="0.01" min="0" value="0"></label>
+        <label class="mm-form-span-2">Description <textarea id="itemDesc" rows="2" placeholder="Optional"></textarea></label>
+        <label class="mm-form-span-2">
+          Image
+          <div style="display:flex; gap:10px; align-items:center; flex-wrap:wrap;">
+            <input type="text" id="itemImagePath" placeholder="e.g. uploads/menu/item.jpg" style="flex:1; min-width:240px;">
+            <input type="file" id="itemImageFile" accept="image/*" style="max-width:260px;">
+            <button type="button" class="mm-btn mm-btn-blue mm-btn-sm" onclick="uploadMenuImage()">Upload</button>
+            <span id="itemImageMsg" class="mm-muted" style="font-size:12px;"></span>
+          </div>
+          <div style="margin-top:8px; display:flex; gap:12px; align-items:center;">
+            <img id="itemImagePreview" src="" alt="" style="display:none; width:74px; height:74px; border-radius:12px; object-fit:cover; border:1px solid #e2e8f0;">
+            <span id="itemImagePreviewEmpty" class="mm-muted">No image selected.</span>
+          </div>
+        </label>
+        <label class="mm-form-span-2"><input type="checkbox" id="itemAvailable" checked> Available for ordering</label>
+      </div>
+      <div class="mm-recipe-section" id="recipeSection">
+        <h4>Ingredients / recipe</h4>
+        <p class="mm-recipe-hint" id="recipeHint">Per-size rows use your <strong>Sizes &amp; Pricing</strong> entries. Until sizes exist, use <strong>Standard</strong> only.</p>
+        <div class="mm-recipe-add">
+          <label>Ingredient <select id="recipeIngredient"></select></label>
+          <label>Size <select id="recipeSize"><option value="">Standard (all sizes)</option></select></label>
+          <label>Quantity <input type="number" id="recipeQty" step="0.001" min="0.001" value="0.1"></label>
+          <button type="button" class="mm-btn mm-btn-green mm-btn-sm" onclick="addRecipeRow()">Add / update row</button>
+        </div>
+        <div class="mm-recipe-table-wrap">
+          <table class="mm-recipe-table">
+            <thead><tr><th>Ingredient</th><th>Size</th><th>Unit</th><th>Qty</th><th>Est. cost</th><th></th></tr></thead>
+            <tbody id="recipeTableBody"></tbody>
+          </table>
+        </div>
+        <button type="button" class="mm-btn mm-btn-red mm-btn-sm" onclick="removeRecipeRow()">Remove selected row</button>
+      </div>
+    </div>
+    <div class="mm-modal-actions">
+      <button type="button" class="mm-btn mm-btn-gray" onclick="closeItemModal()">Cancel</button>
+      <button type="button" class="mm-btn mm-btn-green" onclick="saveMenuItem()">Save</button>
+    </div>
+  </div>
+</div>
+
+<!-- Category Modal -->
+<div id="categoryModal" class="mm-modal" style="display:none;">
+  <div class="mm-modal-content">
+    <h3 id="categoryModalTitle">Add Category</h3>
+    <div class="mm-form">
+      <label>Name: <input type="text" id="categoryName" placeholder="Enter category name"></label>
+      <label>Description: <textarea id="categoryDesc" rows="2" placeholder="Optional"></textarea></label>
+    </div>
+    <div class="mm-modal-actions">
+      <button type="button" class="mm-btn mm-btn-green" onclick="saveCategory()">Save</button>
+      <button type="button" class="mm-btn mm-btn-gray" onclick="closeCategoryModal()">Cancel</button>
+    </div>
+  </div>
+</div>
+
+<!-- Size Modal -->
+<div id="sizeModal" class="mm-modal" style="display:none;">
+  <div class="mm-modal-content">
+    <h3 id="sizeModalTitle">Add Size</h3>
+    <div class="mm-form">
+      <label>Fast Food Item: <select id="sizeMenuItem"></select></label>
+      <label>Size Name: <input type="text" id="sizeName" placeholder="e.g. Small, Medium, Large"></label>
+      <label>Description: <input type="text" id="sizeDesc" placeholder="Optional"></label>
+      <label>Price (Rs.): <input type="number" id="sizePrice" step="0.01" min="0" value="0"></label>
+    </div>
+    <div class="mm-modal-actions">
+      <button type="button" class="mm-btn mm-btn-green" onclick="saveSize()">Save</button>
+      <button type="button" class="mm-btn mm-btn-gray" onclick="closeSizeModal()">Cancel</button>
+    </div>
+  </div>
+</div>
+
+<script>
+const mmState = { itemsPage: 1, itemsTotal: 0, itemsPerPage: 50, itemId: null, categoryId: null, sizeId: null, recipeRows: [], ingredientsList: [], sizesList: [] };
+
+document.addEventListener('DOMContentLoaded', function() {
+  loadMenuItems();
+  loadCategories();
+  loadSizes();
+  const params = new URLSearchParams(window.location.search);
+  const editId = params.get('edit');
+  if (editId) setTimeout(() => openItemModal(parseInt(editId)), 500);
+
+  document.querySelectorAll('.mm-tab').forEach(t => {
+    t.addEventListener('click', () => {
+      document.querySelectorAll('.mm-tab').forEach(x => x.classList.remove('active'));
+      document.querySelectorAll('.mm-tab-content').forEach(x => x.classList.remove('active'));
+      t.classList.add('active');
+      document.getElementById('tab-' + t.dataset.tab).classList.add('active');
+    });
+  });
+
+  let itemsDebounce;
+  document.getElementById('itemsSearch').addEventListener('input', () => {
+    clearTimeout(itemsDebounce);
+    itemsDebounce = setTimeout(() => { mmState.itemsPage = 1; loadMenuItems(); }, 300);
+  });
+
+  let catDebounce;
+  document.getElementById('categoriesSearch').addEventListener('input', () => {
+    clearTimeout(catDebounce);
+    catDebounce = setTimeout(loadCategories, 250);
+  });
+
+  let sizeDebounce;
+  document.getElementById('sizesSearch').addEventListener('input', () => {
+    clearTimeout(sizeDebounce);
+    sizeDebounce = setTimeout(loadSizes, 250);
+  });
+
+  document.getElementById('itemsPrevBtn').addEventListener('click', () => { mmState.itemsPage--; loadMenuItems(); });
+  document.getElementById('itemsNextBtn').addEventListener('click', () => { mmState.itemsPage++; loadMenuItems(); });
+
+  document.addEventListener('keydown', function(e) {
+    if (e.key !== 'Escape') return;
+    var im = document.getElementById('itemModal');
+    if (im && im.style.display === 'flex') closeItemModal();
+    var cm = document.getElementById('categoryModal');
+    if (cm && cm.style.display === 'flex') closeCategoryModal();
+    var sm = document.getElementById('sizeModal');
+    if (sm && sm.style.display === 'flex') closeSizeModal();
+  });
+});
+
+function syncCustomerApp() {
+  const btn = document.getElementById('customerAppSyncBtn');
+  const prev = btn ? btn.textContent : '';
+  if (btn) { btn.disabled = true; btn.textContent = '… Syncing'; }
+  fetch('/api/customer-app/sync-menu', { method: 'POST', headers: { 'Content-Type': 'application/json' } })
+    .then(r => r.json().then(d => ({ ok: r.ok, d })))
+    .then(({ ok, d }) => {
+      if (ok && d.ok) alert(d.message || 'Menu synced to customer app.');
+      else alert((d && d.message) || 'Sync failed. Run CUSTOMERAPP on port 5500 or set CUSTOMER_APP_SYNC_URL.');
+    })
+    .catch(() => alert('Sync failed (network). Start the customer app (port 5500) and try again.'))
+    .finally(() => { if (btn) { btn.disabled = false; btn.textContent = prev; } });
+}
+
+function loadMenuItems() {
+  const search = document.getElementById('itemsSearch').value.trim();
+  const url = `/api/menu-management/items?search=${encodeURIComponent(search)}&page=${mmState.itemsPage}&per_page=${mmState.itemsPerPage}`;
+  document.getElementById('menuItemsBody').innerHTML = '<tr><td colspan="7" class="mm-loading">Loading...</td></tr>';
+  fetch(url).then(r => r.json()).then(data => {
+    const items = data.items || [];
+    const tbody = document.getElementById('menuItemsBody');
+    if (items.length === 0) {
+      tbody.innerHTML = '<tr><td colspan="7" class="mm-empty">No menu items found.</td></tr>';
+    } else {
+      tbody.innerHTML = items.map(m => `
+        <tr>
+          <td>${m.id}</td>
+          <td>${m.image_url ? `<img src="${m.image_url}" alt="" class="mm-thumb" onerror="this.style.display='none';this.nextElementSibling.style.display='inline';"><span class="mm-no-img" style="display:none">📷</span>` : '<span class="mm-no-img">📷</span>'}</td>
+          <td><strong>${escapeHtml(m.name)}</strong></td>
+          <td>${escapeHtml(m.category)}</td>
+          <td>Rs. ${(m.base_price||0).toFixed(2)}</td>
+          <td>${escapeHtml(m.sizes || 'No sizes')}</td>
+          <td>
+            <button type="button" class="mm-act-btn mm-edit" onclick="editMenuItem(${m.id})" title="Edit">✏️</button>
+            <button type="button" class="mm-act-btn mm-del" onclick="deleteMenuItem(${m.id}, '${escapeHtml(m.name).replace(/'/g, "\\'")}')" title="Delete">🗑️</button>
+          </td>
+        </tr>
+      `).join('');
+    }
+    mmState.itemsTotal = data.total || 0;
+    const totalPages = Math.ceil(mmState.itemsTotal / mmState.itemsPerPage) || 1;
+    document.getElementById('itemsPageInfo').textContent = `Page ${mmState.itemsPage} of ${totalPages}`;
+    document.getElementById('itemsPrevBtn').disabled = mmState.itemsPage <= 1;
+    document.getElementById('itemsNextBtn').disabled = mmState.itemsPage >= totalPages;
+  }).catch(() => { document.getElementById('menuItemsBody').innerHTML = '<tr><td colspan="7" class="mm-error">Error loading items.</td></tr>'; });
+}
+
+function mmPreviewImageFromPath() {
+  const p = (document.getElementById('itemImagePath').value || '').trim();
+  const img = document.getElementById('itemImagePreview');
+  const empty = document.getElementById('itemImagePreviewEmpty');
+  if (!p) {
+    img.style.display = 'none';
+    img.src = '';
+    empty.style.display = 'inline';
+    return;
+  }
+  // If already a URL use it, else let api_ff_image resolve via item preview is not possible without id.
+  // For uploads/menu/... we can use /static/...
+  let url = p;
+  if (!/^https?:\/\//i.test(url) && !url.startsWith('/')) {
+    if (url.startsWith('uploads/')) url = '/static/' + url;
+    else if (url.startsWith('static/')) url = '/' + url;
+  }
+  img.src = url;
+  img.style.display = 'inline-block';
+  empty.style.display = 'none';
+  img.onerror = () => { img.style.display='none'; empty.style.display='inline'; };
+}
+
+document.getElementById('itemImagePath').addEventListener('input', mmPreviewImageFromPath);
+document.getElementById('itemImageFile').addEventListener('change', () => {
+  const f = document.getElementById('itemImageFile').files?.[0];
+  const img = document.getElementById('itemImagePreview');
+  const empty = document.getElementById('itemImagePreviewEmpty');
+  if (!f) return;
+  const url = URL.createObjectURL(f);
+  img.src = url;
+  img.style.display = 'inline-block';
+  empty.style.display = 'none';
+  // Auto-upload so the path is ready before Save.
+  uploadMenuImage();
+});
+
+async function uploadMenuImage() {
+  const file = document.getElementById('itemImageFile').files?.[0];
+  const msg = document.getElementById('itemImageMsg');
+  if (!file) { alert('Choose an image file first.'); return; }
+  msg.textContent = 'Uploading…';
+  const fd = new FormData();
+  fd.append('file', file);
+  if (mmState.itemId) fd.append('item_id', String(mmState.itemId));
+  const r = await fetch('/api/menu-management/image', { method: 'POST', body: fd });
+  const d = await r.json();
+  if (!d.ok) { msg.textContent = ''; alert(d.error || 'Upload failed'); return; }
+  document.getElementById('itemImagePath').value = d.image_path || '';
+  msg.textContent = 'Uploaded';
+  mmPreviewImageFromPath();
+}
+
+function loadCategories() {
+  const search = document.getElementById('categoriesSearch').value.trim();
+  const url = `/api/menu-management/categories?search=${encodeURIComponent(search)}`;
+  fetch(url).then(r => r.json()).then(data => {
+    const cats = Array.isArray(data) ? data : [];
+    const tbody = document.getElementById('categoriesBody');
+    if (cats.length === 0) {
+      tbody.innerHTML = '<tr><td colspan="4" class="mm-empty">No categories found.</td></tr>';
+    } else {
+      tbody.innerHTML = cats.map(c => `
+        <tr>
+          <td>${c.id}</td>
+          <td>${escapeHtml(c.name)}</td>
+          <td>${escapeHtml(c.description || '')}</td>
+          <td>
+            <button type="button" class="mm-act-btn mm-edit" onclick="editCategory(${c.id}, '${escapeHtml(c.name).replace(/'/g, "\\'")}', '${escapeHtml(c.description || '').replace(/'/g, "\\'")}')">✏️</button>
+            <button type="button" class="mm-act-btn mm-del" onclick="deleteCategory(${c.id}, '${escapeHtml(c.name).replace(/'/g, "\\'")}')">🗑️</button>
+          </td>
+        </tr>
+      `).join('');
+    }
+  });
+}
+
+function loadSizes() {
+  const search = document.getElementById('sizesSearch').value.trim();
+  const url = `/api/menu-management/sizes?search=${encodeURIComponent(search)}`;
+  fetch(url).then(r => r.json()).then(data => {
+    const sizes = Array.isArray(data) ? data : [];
+    const tbody = document.getElementById('sizesBody');
+    if (sizes.length === 0) {
+      tbody.innerHTML = '<tr><td colspan="6" class="mm-empty">No sizes found.</td></tr>';
+    } else {
+      tbody.innerHTML = sizes.map(s => `
+        <tr>
+          <td>${s.id}</td>
+          <td>${escapeHtml(s.fast_food_item)}</td>
+          <td>${escapeHtml(s.size_name)}</td>
+          <td>${escapeHtml(s.size_description || 'N/A')}</td>
+          <td>Rs. ${(s.base_price||0).toFixed(0)}</td>
+          <td>
+            <button type="button" class="mm-act-btn mm-edit" onclick="editSize(${s.id}, ${s.fast_food_menu_item_id}, '${escapeHtml(s.size_name).replace(/'/g, "\\'")}', '${escapeHtml(s.size_description||'').replace(/'/g, "\\'")}', ${s.base_price})">✏️</button>
+            <button type="button" class="mm-act-btn mm-del" onclick="deleteSize(${s.id}, '${escapeHtml(s.size_name).replace(/'/g, "\\'")}')">🗑️</button>
+          </td>
+        </tr>
+      `).join('');
+    }
+  });
+}
+
+function escapeHtml(s) { return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
+
+function openItemModal(id) {
+  mmState.itemId = id || null;
+  mmState.recipeRows = [];
+  mmState.sizesList = [];
+  document.getElementById('itemModalTitle').textContent = id ? 'Edit Fast Food Item' : 'Add New Fast Food Item';
+  document.getElementById('itemName').value = '';
+  document.getElementById('itemCode').value = '';
+  document.getElementById('itemDesc').value = '';
+  document.getElementById('itemPrice').value = '0';
+  document.getElementById('itemImagePath').value = '';
+  document.getElementById('itemImageFile').value = '';
+  document.getElementById('itemImageMsg').textContent = '';
+  mmPreviewImageFromPath();
+  document.getElementById('itemAvailable').checked = true;
+  document.getElementById('recipeSection').classList.remove('mm-recipe-disabled');
+  document.getElementById('recipeSize').innerHTML = '<option value="">Standard (all sizes)</option>';
+  document.getElementById('recipeTableBody').innerHTML = '';
+  document.getElementById('itemModal').style.display = 'flex';
+
+  Promise.all([
+    fetch('/api/ingredients').then(r => r.json()),
+    fetch('/api/menu-management/categories').then(r => r.json())
+  ]).then(([ings, cats]) => {
+    mmState.ingredientsList = Array.isArray(ings) ? ings : [];
+    const ingSel = document.getElementById('recipeIngredient');
+    ingSel.innerHTML = '<option value="">-- Select --</option>';
+    mmState.ingredientsList.forEach(i => {
+      const o = document.createElement('option');
+      o.value = i.id;
+      o.textContent = i.name + (i.unit ? ' (' + i.unit + ')' : '');
+      ingSel.appendChild(o);
+    });
+    const catSel = document.getElementById('itemCategory');
+    catSel.innerHTML = '<option value="">-- Select --</option>';
+    (Array.isArray(cats) ? cats : []).forEach(c => {
+      const o = document.createElement('option');
+      o.value = c.id;
+      o.textContent = c.name;
+      catSel.appendChild(o);
+    });
+    if (!id) {
+      renderRecipeTable();
+      return;
+    }
+    return Promise.all([
+      fetch('/api/menu-management/items/' + id).then(r => r.json()),
+      fetch('/api/menu-management/recipe/' + id).then(r => r.json()),
+      fetch('/api/menu-management/sizes').then(r => r.json())
+    ]).then(([m, rec, sizesAll]) => {
+      if (m && m.id) {
+        document.getElementById('itemName').value = m.name || '';
+        document.getElementById('itemCode').value = m.code || '';
+        document.getElementById('itemDesc').value = m.description || '';
+        document.getElementById('itemPrice').value = m.base_price != null ? m.base_price : 0;
+        document.getElementById('itemImagePath').value = m.image_path || '';
+        document.getElementById('itemImageFile').value = '';
+        document.getElementById('itemImageMsg').textContent = '';
+        mmPreviewImageFromPath();
+        document.getElementById('itemAvailable').checked = m.is_available !== false;
+        document.getElementById('itemCategory').value = m.category_id != null ? String(m.category_id) : '';
+      }
+      mmState.recipeRows = Array.isArray(rec) ? rec.map(row => ({
+        ingredient_id: row.ingredient_id,
+        fast_food_size_id: row.fast_food_size_id != null ? Number(row.fast_food_size_id) : null,
+        quantity: parseFloat(row.quantity) || 0
+      })) : [];
+      mmState.sizesList = (Array.isArray(sizesAll) ? sizesAll : []).filter(s => s.fast_food_menu_item_id === id);
+      const sizeSel = document.getElementById('recipeSize');
+      sizeSel.innerHTML = '<option value="">Standard (all sizes)</option>';
+      mmState.sizesList.forEach(s => {
+        const o = document.createElement('option');
+        o.value = s.id;
+        o.textContent = s.size_name;
+        sizeSel.appendChild(o);
+      });
+      renderRecipeTable();
+    });
+  }).catch(() => { alert('Could not load menu form. Try again.'); });
+}
+
+function renderRecipeTable() {
+  const tbody = document.getElementById('recipeTableBody');
+  const ings = mmState.ingredientsList;
+  tbody.innerHTML = mmState.recipeRows.map((r, idx) => {
+    const ing = ings.find(x => Number(x.id) === Number(r.ingredient_id));
+    const ingName = ing ? ing.name : 'Ing#' + r.ingredient_id;
+    const unit = ing ? (ing.unit || '') : '';
+    const price = ing ? (ing.purchase_price_per_unit || 0) : 0;
+    const cost = (r.quantity || 0) * price;
+    const sid = r.fast_food_size_id != null ? Number(r.fast_food_size_id) : null;
+    const sizeName = sid ? ((mmState.sizesList.find(s => Number(s.id) === sid) || {}).size_name || 'Size #' + sid) : 'Standard';
+    return `<tr data-idx="${idx}"><td>${escapeHtml(ingName)}</td><td>${escapeHtml(String(sizeName))}</td><td>${escapeHtml(unit)}</td><td>${escapeHtml(String(r.quantity))}</td><td>Rs. ${cost.toFixed(2)}</td><td><button type="button" class="mm-act-btn mm-del" onclick="removeRecipeRow(${idx})">✕</button></td></tr>`;
+  }).join('');
+}
+
+function addRecipeRow() {
+  const ingId = document.getElementById('recipeIngredient').value;
+  const sizeRaw = document.getElementById('recipeSize').value;
+  const sizeId = sizeRaw ? parseInt(sizeRaw, 10) : null;
+  const qty = parseFloat(document.getElementById('recipeQty').value);
+  if (!ingId) { alert('Select an ingredient.'); return; }
+  if (!(qty > 0)) { alert('Enter a quantity greater than zero.'); return; }
+  const ingNum = parseInt(ingId, 10);
+  const existing = mmState.recipeRows.findIndex(r => {
+    const rs = r.fast_food_size_id != null && r.fast_food_size_id !== '' ? Number(r.fast_food_size_id) : null;
+    return Number(r.ingredient_id) === ingNum && rs === (sizeId != null && !isNaN(sizeId) ? sizeId : null);
+  });
+  const row = { ingredient_id: ingNum, fast_food_size_id: sizeId != null && !isNaN(sizeId) ? sizeId : null, quantity: qty };
+  if (existing >= 0) mmState.recipeRows[existing] = row; else mmState.recipeRows.push(row);
+  renderRecipeTable();
+}
+
+function removeRecipeRow(idx) {
+  if (typeof idx === 'number') { mmState.recipeRows.splice(idx, 1); }
+  else { const tr = document.querySelector('#recipeTableBody tr.selected'); if (tr) mmState.recipeRows.splice(parseInt(tr.dataset.idx), 1); }
+  renderRecipeTable();
+}
+
+document.addEventListener('click', function(e) {
+  if (e.target.closest('#recipeTableBody tr')) {
+    document.querySelectorAll('#recipeTableBody tr').forEach(r => r.classList.remove('selected'));
+    e.target.closest('tr').classList.add('selected');
+  }
+});
+
+function closeItemModal() {
+  document.getElementById('itemModal').style.display = 'none';
+}
+
+function saveMenuItem() {
+  const id = mmState.itemId;
+  const payload = {
+    name: document.getElementById('itemName').value.trim(),
+    code: document.getElementById('itemCode').value.trim(),
+    category_id: document.getElementById('itemCategory').value || null,
+    description: document.getElementById('itemDesc').value.trim(),
+    base_price: parseFloat(document.getElementById('itemPrice').value) || 0,
+    image_path: document.getElementById('itemImagePath').value.trim(),
+    is_available: document.getElementById('itemAvailable').checked
+  };
+  if (!payload.name) { alert('Name required'); return; }
+  if (!payload.category_id) { alert('Category required'); return; }
+  const url = id ? '/api/menu-management/items/' + id : '/api/menu-management/items';
+  const method = id ? 'PUT' : 'POST';
+  fetch(url, { method: method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) })
+    .then(function(r) { return r.json(); })
+    .then(function(d) {
+      if (!d.ok) { alert('Error: ' + (d.error || 'Unknown')); return; }
+      var savedId = id || d.id;
+      if (!savedId) { alert('Item saved but server did not return an id.'); closeItemModal(); loadMenuItems(); return; }
+      return fetch('/api/menu-management/recipe/' + savedId, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ recipe: mmState.recipeRows })
+      }).then(function(rr) { return rr.json(); }).then(function(dr) {
+        if (!dr.ok) {
+          alert('Item saved, but recipe could not be saved: ' + (dr.error || 'Unknown'));
+        } else {
+          alert(id ? 'Item and recipe updated.' : 'Item and recipe saved.');
+        }
+        closeItemModal();
+        loadMenuItems();
+      });
+    })
+    .catch(function(e) { alert('Error: ' + e.message); });
+}
+
+function editMenuItem(id) { openItemModal(id); }
+
+function deleteMenuItem(id, name) {
+  if (!confirm(`Delete '${name}'?`)) return;
+  fetch(`/api/menu-management/items/${id}`, { method: 'DELETE' }).then(r => r.json()).then(d => {
+    if (d.ok) { alert('Deleted!'); loadMenuItems(); }
+    else alert('Error: ' + (d.error || 'Unknown'));
+  }).catch(e => alert('Error: ' + e.message));
+}
+
+function openCategoryModal(id) {
+  mmState.categoryId = id || null;
+  document.getElementById('categoryModalTitle').textContent = id ? 'Edit Category' : 'Add Category';
+  document.getElementById('categoryName').value = '';
+  document.getElementById('categoryDesc').value = '';
+  if (id) {
+    fetch('/api/menu-management/categories').then(r => r.json()).then(cats => {
+      const c = (cats || []).find(x => x.id === id);
+      if (c) { document.getElementById('categoryName').value = c.name; document.getElementById('categoryDesc').value = c.description || ''; }
+    });
+  }
+  document.getElementById('categoryModal').style.display = 'flex';
+}
+
+function editCategory(id, name, desc) {
+  mmState.categoryId = id;
+  document.getElementById('categoryModalTitle').textContent = 'Edit Category';
+  document.getElementById('categoryName').value = name;
+  document.getElementById('categoryDesc').value = desc || '';
+  document.getElementById('categoryModal').style.display = 'flex';
+}
+
+function closeCategoryModal() { document.getElementById('categoryModal').style.display = 'none'; }
+
+function saveCategory() {
+  const id = mmState.categoryId;
+  const payload = { name: document.getElementById('categoryName').value.trim(), description: document.getElementById('categoryDesc').value.trim() };
+  if (!payload.name) { alert('Name required'); return; }
+  const url = id ? `/api/menu-management/categories/${id}` : '/api/menu-management/categories';
+  const method = id ? 'PUT' : 'POST';
+  fetch(url, { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) })
+    .then(r => r.json()).then(d => {
+      if (d.ok) { alert(id ? 'Category updated!' : 'Category added!'); closeCategoryModal(); loadCategories(); loadMenuItems(); }
+      else alert('Error: ' + (d.error || 'Unknown'));
+    }).catch(e => alert('Error: ' + e.message));
+}
+
+function deleteCategory(id, name) {
+  if (!confirm(`Delete '${name}'? Items in this category will be reassigned.`)) return;
+  fetch(`/api/menu-management/categories/${id}`, { method: 'DELETE' }).then(r => r.json()).then(d => {
+    if (d.ok) { alert('Deleted!'); loadCategories(); loadMenuItems(); }
+    else alert('Error: ' + (d.error || 'Unknown'));
+  }).catch(e => alert('Error: ' + e.message));
+}
+
+function openSizeModal(id) {
+  mmState.sizeId = id || null;
+  document.getElementById('sizeModalTitle').textContent = id ? 'Edit Size' : 'Add Size';
+  document.getElementById('sizeName').value = '';
+  document.getElementById('sizeDesc').value = '';
+  document.getElementById('sizePrice').value = '0';
+  fetch('/api/menu-management/items-all').then(r => r.json()).then(items => {
+    const sel = document.getElementById('sizeMenuItem');
+    sel.innerHTML = '<option value="">-- Select item --</option>';
+    (items || []).forEach(m => { const o = document.createElement('option'); o.value = m.id; o.textContent = m.name; sel.appendChild(o); });
+  });
+  document.getElementById('sizeModal').style.display = 'flex';
+}
+
+function editSize(id, menuItemId, name, desc, price) {
+  mmState.sizeId = id;
+  document.getElementById('sizeModalTitle').textContent = 'Edit Size';
+  document.getElementById('sizeName').value = name || '';
+  document.getElementById('sizeDesc').value = desc || '';
+  document.getElementById('sizePrice').value = price || 0;
+  fetch('/api/menu-management/items-all').then(r => r.json()).then(items => {
+    const sel = document.getElementById('sizeMenuItem');
+    sel.innerHTML = '';
+    (items || []).forEach(m => { const o = document.createElement('option'); o.value = m.id; o.textContent = m.name; sel.appendChild(o); });
+    sel.value = menuItemId;
+    sel.disabled = true;
+  });
+  document.getElementById('sizeModal').style.display = 'flex';
+}
+
+function closeSizeModal() {
+  document.getElementById('sizeMenuItem').disabled = false;
+  document.getElementById('sizeModal').style.display = 'none';
+}
+
+function saveSize() {
+  const id = mmState.sizeId;
+  const menuItemId = document.getElementById('sizeMenuItem').value;
+  const payload = {
+    fast_food_menu_item_id: menuItemId,
+    size_name: document.getElementById('sizeName').value.trim(),
+    size_description: document.getElementById('sizeDesc').value.trim(),
+    base_price: parseFloat(document.getElementById('sizePrice').value) || 0
+  };
+  if (!menuItemId || !payload.size_name) { alert('Item and size name required'); return; }
+  if (id) {
+    fetch(`/api/menu-management/sizes/${id}`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) })
+      .then(r => r.json()).then(d => {
+        if (d.ok) { alert('Size updated!'); closeSizeModal(); loadSizes(); }
+        else alert('Error: ' + (d.error || 'Unknown'));
+      }).catch(e => alert('Error: ' + e.message));
+  } else {
+    fetch('/api/menu-management/sizes', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) })
+      .then(r => r.json()).then(d => {
+        if (d.ok) { alert('Size added!'); closeSizeModal(); loadSizes(); }
+        else alert('Error: ' + (d.error || 'Unknown'));
+      }).catch(e => alert('Error: ' + e.message));
+  }
+}
+
+function deleteSize(id, name) {
+  if (!confirm(`Delete size '${name}'?`)) return;
+  fetch(`/api/menu-management/sizes/${id}`, { method: 'DELETE' }).then(r => r.json()).then(d => {
+    if (d.ok) { alert('Deleted!'); loadSizes(); }
+    else alert('Error: ' + (d.error || 'Unknown'));
+  }).catch(e => alert('Error: ' + e.message));
+}
+</script>
+{% endblock %}

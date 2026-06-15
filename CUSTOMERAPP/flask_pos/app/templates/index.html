@@ -1,0 +1,680 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>RMS(OT) — Restaurant Management</title>
+    <!-- Google Fonts for Ultra Luxury -->
+    <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,300;0,400;0,500;0,600;1,400&family=Montserrat:wght@200;300;400&display=swap" rel="stylesheet">
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
+    <style>
+        :root {
+            --bg-dark: #050505;
+            --bg-light: #0d0d0d;
+            --gold: #d4af37;
+            --gold-muted: #aa8c2c;
+            --text-main: #f5f5f5;
+            --text-muted: #888888;
+            --font-heading: 'Cormorant Garamond', serif;
+            --font-body: 'Montserrat', sans-serif;
+            --transition: all 0.7s cubic-bezier(0.19, 1, 0.22, 1);
+        }
+
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            background-color: var(--bg-dark);
+            color: var(--text-main);
+            font-family: var(--font-body);
+            overflow-x: hidden;
+            line-height: 1.6;
+        }
+
+        /* Fixed Luxury Border Frame */
+        body::before {
+            content: ''; position: fixed; top: 15px; left: 15px; right: 15px; bottom: 15px;
+            border: 1px solid rgba(255, 255, 255, 0.08);
+            pointer-events: none; z-index: 9999;
+        }
+
+        ::-webkit-scrollbar { width: 5px; }
+        ::-webkit-scrollbar-track { background: var(--bg-dark); }
+        ::-webkit-scrollbar-thumb { background: #333333; }
+        ::-webkit-scrollbar-thumb:hover { background: var(--gold); }
+
+        /* --- Minimalist Navigation --- */
+        nav {
+            position: fixed;
+            top: 25px; left: 25px; right: 25px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 0 40px;
+            z-index: 1000;
+            height: 80px;
+            transition: var(--transition);
+        }
+        
+        nav.scrolled {
+            background-color: rgba(5, 5, 5, 0.95);
+            backdrop-filter: blur(10px);
+            border-bottom: 1px solid rgba(255,255,255,0.05);
+            top: 0; left: 0; right: 0;
+        }
+
+        .brand-logo {
+            font-family: var(--font-heading);
+            font-size: 2.4rem;
+            color: var(--text-main);
+            text-decoration: none;
+            font-weight: 400;
+            letter-spacing: 0.12em;
+            text-transform: none;
+            position: absolute;
+            left: 50%;
+            transform: translateX(-50%);
+            white-space: nowrap;
+        }
+        .brand-logo .brand-ot {
+            font-style: italic;
+            color: var(--gold);
+            font-weight: 500;
+            margin-left: 0.15em;
+        }
+
+        .nav-links {
+            display: flex;
+            gap: 30px;
+            align-items: center;
+            list-style: none;
+        }
+
+        .nav-links.left { margin-right: auto; }
+        .nav-links.right { margin-left: auto; }
+
+        .nav-links li a {
+            text-decoration: none;
+            color: var(--text-main);
+            font-size: 0.8rem;
+            font-weight: 300;
+            letter-spacing: 4px;
+            text-transform: uppercase;
+            position: relative;
+            transition: var(--transition);
+        }
+
+        .nav-links li a:hover { color: var(--gold); }
+        
+        .nav-links li a::after {
+            content: ''; position: absolute; width: 0; height: 1px;
+            bottom: -5px; left: 0; background-color: var(--gold);
+            transition: var(--transition);
+        }
+        .nav-links li a:hover::after { width: 100%; }
+
+        .btn-reservation {
+            border: 1px solid rgba(212, 175, 55, 0.5);
+            padding: 10px 25px !important;
+        }
+
+        .btn-reservation:hover {
+            background: var(--gold);
+            color: var(--bg-dark) !important;
+        }
+
+        /* --- Full Screen Hero --- */
+        .hero {
+            min-height: 100vh;
+            min-height: 100dvh;
+            height: 100vh;
+            height: 100dvh;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            position: relative;
+            overflow: hidden;
+            background: #000;
+        }
+
+        .hero-bg {
+            position: absolute;
+            top: 0; left: 0; width: 100%; height: 100%;
+            background: url('https://images.unsplash.com/photo-1514933651103-005eec06c04b?auto=format&fit=crop&q=80&w=2070') no-repeat center center/cover;
+            opacity: 0.5;
+            animation: slowPan 30s linear infinite alternate;
+        }
+
+        @keyframes slowPan {
+            0% { transform: translateY(0) scale(1); }
+            100% { transform: translateY(-2%) scale(1.03); }
+        }
+
+        .hero-date {
+            font-family: var(--font-body);
+            font-size: 0.9rem;
+            letter-spacing: 15px;
+            color: var(--gold);
+            text-transform: uppercase;
+            margin-bottom: 30px;
+            z-index: 1;
+            animation: fadeUp 1s ease 0.5s forwards;
+            opacity: 0; transform: translateY(30px);
+        }
+
+        .hero-title {
+            font-family: var(--font-heading);
+            font-size: 9rem;
+            line-height: 0.9;
+            font-weight: 300;
+            color: #ffffff;
+            text-transform: uppercase;
+            letter-spacing: 8px;
+            text-align: center;
+            z-index: 1;
+            margin-bottom: 20px;
+            animation: fadeUp 1s ease 0.8s forwards;
+            opacity: 0; transform: translateY(30px);
+        }
+
+        .hero-title span {
+            display: block;
+            font-style: italic;
+            font-size: 7rem;
+            color: var(--gold);
+            margin-top: -10px;
+        }
+
+        /* Scroll indicator */
+        .scroll-down {
+            position: absolute;
+            bottom: max(28px, calc(env(safe-area-inset-bottom, 0px) + 20px));
+            left: 50%;
+            transform: translateX(-50%);
+            z-index: 2;
+            color: #fff;
+            font-size: 0.8rem;
+            letter-spacing: 5px;
+            text-transform: uppercase;
+            writing-mode: vertical-rl;
+            display: flex;
+            align-items: center;
+            gap: 15px;
+        }
+        .scroll-down::after {
+            content: '';
+            width: 1px;
+            height: 60px;
+            background: var(--gold);
+            display: block;
+            margin-top: 15px;
+            animation: scrollLine 2s infinite ease-in-out;
+        }
+
+        @keyframes scrollLine {
+            0% { transform: scaleY(0); transform-origin: top; }
+            50% { transform: scaleY(1); transform-origin: top; }
+            50.1% { transform: scaleY(1); transform-origin: bottom; }
+            100% { transform: scaleY(0); transform-origin: bottom; }
+        }
+
+        /* --- Section Defaults --- */
+        .section-dark {
+            padding: 150px 8%;
+            background: var(--bg-dark);
+            position: relative;
+        }
+
+        .section-light {
+            padding: 150px 8%;
+            background: var(--bg-light);
+            border-top: 1px solid rgba(255,255,255,0.02);
+            border-bottom: 1px solid rgba(255,255,255,0.02);
+        }
+
+        /* --- About / Philosophy Section --- */
+        .philosophy-grid {
+            display: grid;
+            grid-template-columns: 4fr 5fr;
+            gap: 100px;
+            align-items: center;
+        }
+
+        .phil-content h4 {
+            font-family: var(--font-body);
+            font-size: 0.8rem;
+            letter-spacing: 8px;
+            color: var(--gold);
+            margin-bottom: 25px;
+            text-transform: uppercase;
+        }
+
+        .phil-content h2 {
+            font-family: var(--font-heading);
+            font-size: 4.5rem;
+            line-height: 1.1;
+            margin-bottom: 40px;
+            color: #ffffff;
+            font-weight: 300;
+        }
+
+        .phil-content p {
+            font-size: 1.1rem;
+            color: var(--text-muted);
+            line-height: 2;
+            font-weight: 300;
+        }
+
+        .phil-content p:first-of-type::first-letter {
+            font-family: var(--font-heading);
+            font-size: 4rem;
+            float: left;
+            line-height: 0.8;
+            padding-right: 15px;
+            color: var(--gold);
+        }
+
+        .phil-images {
+            position: relative;
+            height: 800px;
+        }
+
+        .phil-img-main {
+            position: absolute;
+            top: 0; right: 0;
+            width: 85%; height: 700px;
+            object-fit: cover;
+            filter: grayscale(80%) contrast(1.1);
+            transition: var(--transition);
+        }
+
+        .phil-img-float {
+            position: absolute;
+            bottom: 0; left: 0;
+            width: 60%; height: 450px;
+            object-fit: cover;
+            border: 20px solid var(--bg-dark); /* Creates separation cut */
+            transition: var(--transition);
+            z-index: 2;
+        }
+
+        .phil-images:hover .phil-img-main { filter: grayscale(0%); transform: scale(1.02); }
+        .phil-images:hover .phil-img-float { transform: translateY(-20px); }
+
+        /* --- Massive Image Break --- */
+        .image-break {
+            height: 600px;
+            background: url('https://images.unsplash.com/photo-1544148103-0773bf10d330?auto=format&fit=crop&q=80&w=2070') center center/cover fixed;
+            position: relative;
+        }
+        
+        .image-break-overlay {
+            position: absolute; top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(0,0,0,0.6);
+            display: flex; justify-content: center; align-items: center;
+        }
+        
+        .image-break h2 {
+            font-family: var(--font-heading);
+            font-size: 5rem;
+            color: var(--gold);
+            font-style: italic;
+            letter-spacing: 5px;
+        }
+
+        /* --- Minimalist Menu Section --- */
+        .menu-header {
+            text-align: center;
+            margin-bottom: 100px;
+        }
+
+        .menu-header h4 {
+            font-size: 0.8rem;
+            letter-spacing: 10px;
+            color: var(--gold);
+            margin-bottom: 20px;
+            text-transform: uppercase;
+        }
+
+        .menu-header h2 {
+            font-family: var(--font-heading);
+            font-size: 5rem;
+            color: #ffffff;
+            font-weight: 300;
+        }
+
+        .menu-list {
+            max-width: 1000px;
+            margin: 0 auto;
+        }
+
+        /* The highly elegant dotted line menu item */
+        .menu-item-row {
+            display: flex;
+            align-items: baseline;
+            justify-content: space-between;
+            margin-bottom: 15px;
+            position: relative;
+            cursor: pointer;
+            padding: 20px 0;
+        }
+        
+        .menu-item-row::after {
+            content: '';
+            position: absolute;
+            bottom: 0; left: 0; width: 100%; height: 1px;
+            background: rgba(255,255,255,0.05);
+            transition: var(--transition);
+        }
+
+        .menu-item-row:hover::after { background: var(--gold); transform: scaleY(2); }
+
+        .menu-core {
+            display: flex;
+            align-items: baseline;
+            gap: 15px;
+            width: 80%;
+            position: relative;
+            z-index: 2;
+        }
+
+        .menu-title {
+            font-family: var(--font-heading);
+            font-size: 2.2rem;
+            color: #ffffff;
+            font-weight: 400;
+            white-space: nowrap;
+            transition: var(--transition);
+        }
+
+        .menu-item-row:hover .menu-title { color: var(--gold); transform: translateX(15px); }
+
+        .menu-dots {
+            flex-grow: 1;
+            border-bottom: 1px dotted rgba(255, 255, 255, 0.2);
+            position: relative;
+            top: -10px;
+        }
+
+        .menu-price {
+            font-family: var(--font-body);
+            font-size: 1.4rem;
+            color: var(--gold);
+            font-weight: 300;
+            letter-spacing: 2px;
+            z-index: 2;
+        }
+
+        .menu-description {
+            color: var(--text-muted);
+            font-size: 1rem;
+            max-width: 65%;
+            margin-top: 5px;
+            font-weight: 300;
+            padding-left: 0;
+            transition: var(--transition);
+        }
+
+        .menu-item-row:hover .menu-description { padding-left: 15px; color: #aaaaaa; }
+
+        /* Floating image reveal on hover - Extremely premium */
+        .menu-floating-img {
+            position: absolute;
+            top: -50px;
+            right: 150px;
+            width: 250px;
+            height: 350px;
+            object-fit: cover;
+            opacity: 0;
+            visibility: hidden;
+            transform: translateY(20px) rotate(-5deg);
+            transition: all 0.5s cubic-bezier(0.19, 1, 0.22, 1);
+            pointer-events: none;
+            z-index: 10;
+            box-shadow: 0 30px 50px rgba(0,0,0,0.8);
+            border: 1px solid rgba(212, 175, 55, 0.2);
+        }
+
+        .menu-item-row:hover .menu-floating-img {
+            opacity: 1;
+            visibility: visible;
+            transform: translateY(0) rotate(0deg);
+        }
+
+        .btn-center-wrap { text-align: center; margin-top: 80px; }
+
+        /* --- Footer --- */
+        footer {
+            background-color: var(--bg-dark);
+            padding: 150px 8% 50px;
+            text-align: center;
+            border-top: 1px solid rgba(255,255,255,0.05);
+        }
+
+        .footer-logo {
+            font-family: var(--font-heading);
+            font-size: clamp(2.5rem, 8vw, 4rem);
+            color: #ffffff;
+            letter-spacing: 0.06em;
+            margin-bottom: 40px;
+            display: inline-block;
+            text-decoration: none;
+            font-weight: 300;
+            text-transform: none;
+        }
+        .footer-logo .brand-ot {
+            font-style: italic;
+            color: var(--gold);
+            font-weight: 500;
+            margin-left: 0.12em;
+        }
+        
+        .footer-info {
+            color: var(--text-muted);
+            font-family: var(--font-body);
+            font-size: 0.9rem;
+            letter-spacing: 3px;
+            margin-bottom: 60px;
+            line-height: 2.5;
+            text-transform: uppercase;
+        }
+
+        .footer-socials { display: flex; justify-content: center; gap: 40px; margin-bottom: 80px; }
+
+        .footer-socials a {
+            color: #ffffff;
+            font-size: 1.2rem;
+            transition: var(--transition);
+        }
+
+        .footer-socials a:hover { color: var(--gold); transform: translateY(-5px); }
+
+        .footer-bottom {
+            color: #555555;
+            font-size: 0.8rem;
+            letter-spacing: 4px;
+            text-transform: uppercase;
+        }
+
+        @keyframes fadeUp { to { opacity: 1; transform: translateY(0); } }
+
+        /* --- Responsiveness --- */
+        @media (max-width: 1200px) {
+            .hero-title { font-size: 7rem; }
+            .hero-title span { font-size: 5.5rem; }
+            .philosophy-grid { gap: 50px; }
+            .phil-content h2 { font-size: 3.5rem; }
+        }
+
+        @media (max-width: 991px) {
+            .brand-logo { position: relative; left: 0; transform: none; font-size: 1.65rem; }
+            .nav-links { display: none; }
+            .hero-title { font-size: 5rem; }
+            .hero-title span { font-size: 4rem; }
+            .philosophy-grid { grid-template-columns: 1fr; }
+            .phil-images { height: 600px; margin-top: 50px; }
+            .menu-floating-img { display: none; }
+            .menu-core { width: 100%; flex-direction: column; gap: 5px; }
+            .menu-dots { display: none; }
+            .menu-title { font-size: 1.8rem; }
+        }
+    </style>
+</head>
+<body>
+
+    <nav id="navbar">
+        <ul class="nav-links left">
+            <li><a href="#about">Story</a></li>
+            <li><a href="#menu">Menu</a></li>
+        </ul>
+        
+        <a href="#" class="brand-logo">RMS<span class="brand-ot">(OT)</span></a>
+        
+        <ul class="nav-links right">
+            <li><a href="{{ url_for('main.orders') }}">Order</a></li>
+            {% if current_user.is_authenticated %}
+                <li><a href="{{ url_for('main.dashboard') }}" class="btn-reservation">Dashboard</a></li>
+            {% else %}
+                <li><a href="{{ url_for('auth.login') }}" class="btn-reservation">Login</a></li>
+            {% endif %}
+        </ul>
+    </nav>
+
+    <section class="hero">
+        <div class="hero-bg"></div>
+        <div class="hero-date">Est. 2026</div>
+        <h1 class="hero-title">RMS <span>(OT)</span></h1>
+        <div class="scroll-down">Scroll</div>
+    </section>
+
+    <section id="about" class="section-dark">
+        <div class="philosophy-grid">
+            <div class="phil-content">
+                <h4>Our Philisophy</h4>
+                <h2>A Symphony in<br>Every Bite</h2>
+                <p>Elegance is the only beauty that never fades. At RMS(OT), we transcend traditional dining by merging immaculate culinary precision with an atmosphere steeped in dark, captivating luxury.</p>
+                <p>Every plate is a canvas, every pour is a deeply calculated brushstroke. Welcome to the absolute pinnacle of automated, magnificent dining management.</p>
+            </div>
+            <div class="phil-images">
+                <img src="https://images.unsplash.com/photo-1541614101331-1a5c659d57a5?q=80&w=2070" alt="Dark Interior" class="phil-img-main">
+                <img src="https://images.unsplash.com/photo-1559339352-11d035aa65de?q=80&w=1000" alt="Pouring Wine" class="phil-img-float">
+            </div>
+        </div>
+    </section>
+
+    <div class="image-break">
+        <div class="image-break-overlay">
+            <h2>Taste The Darkness</h2>
+        </div>
+    </div>
+
+    <section id="menu" class="section-light">
+        <div class="menu-header">
+            <h4>À la Carte</h4>
+            <h2>Signature Selections</h2>
+        </div>
+        
+        <div class="menu-list">
+            {% if featured_items %}
+                {% for item in featured_items %}
+                <div class="menu-item-row" onclick="window.location.href='{{ url_for('main.orders') }}'">
+                    <div style="width:100%;">
+                        <div class="menu-core">
+                            <h3 class="menu-title">{{ item.name }}</h3>
+                            <div class="menu-dots"></div>
+                            <div class="menu-price">RS {{ "{:,.2f}".format(item.price) }}</div>
+                        </div>
+                        {% if item.description %}
+                        <p class="menu-description">{{ item.description }}</p>
+                        {% endif %}
+                    </div>
+                    <!-- Astonishing Floating Hover Image -->
+                    <img class="menu-floating-img" src="{{ item.image_url if item.image_url else 'https://images.unsplash.com/photo-1546069901-ba9599a7e63c?auto=format&fit=crop&q=80&w=600' }}" alt="{{ item.name }}">
+                </div>
+                {% endfor %}
+            {% else %}
+                <!-- Fallback Luxury Items -->
+                <div class="menu-item-row">
+                    <div style="width:100%;">
+                        <div class="menu-core">
+                            <h3 class="menu-title">Risotto aux Truffes</h3>
+                            <div class="menu-dots"></div>
+                            <div class="menu-price">RS 3,800.00</div>
+                        </div>
+                        <p class="menu-description">Wild woodland mushrooms, aged parmesan, fresh black truffle shavings</p>
+                    </div>
+                    <img class="menu-floating-img" src="https://images.unsplash.com/photo-1546069901-ba9599a7e63c?q=80&w=600" alt="Risotto">
+                </div>
+                <div class="menu-item-row">
+                    <div style="width:100%;">
+                        <div class="menu-core">
+                            <h3 class="menu-title">Wagyu Beef Filet</h3>
+                            <div class="menu-dots"></div>
+                            <div class="menu-price">RS 8,500.00</div>
+                        </div>
+                        <p class="menu-description">Grade A5 Wagyu, pomme purée, roasted heritage carrots, classic red wine jus</p>
+                    </div>
+                    <img class="menu-floating-img" src="https://images.unsplash.com/photo-1558030006-450675393462?q=80&w=600" alt="Beef">
+                </div>
+                <div class="menu-item-row">
+                    <div style="width:100%;">
+                        <div class="menu-core">
+                            <h3 class="menu-title">Coquilles St-Jacques</h3>
+                            <div class="menu-dots"></div>
+                            <div class="menu-price">RS 4,200.00</div>
+                        </div>
+                        <p class="menu-description">Pan-seared scallops, cauliflower purée, caper raisin emulsion, crispy pancetta</p>
+                    </div>
+                    <img class="menu-floating-img" src="https://images.unsplash.com/photo-1588168333986-5078d3ae3976?q=80&w=600" alt="Scallop">
+                </div>
+                <div class="menu-item-row">
+                    <div style="width:100%;">
+                        <div class="menu-core">
+                            <h3 class="menu-title">Lobster Thermidor</h3>
+                            <div class="menu-dots"></div>
+                            <div class="menu-price">RS 7,500.00</div>
+                        </div>
+                        <p class="menu-description">Poached lobster tail, classic thermidor sauce, gruyere crust</p>
+                    </div>
+                    <img class="menu-floating-img" src="https://images.unsplash.com/photo-1533743983669-94fa5c4338ec?q=80&w=600" alt="Lobster">
+                </div>
+            {% endif %}
+        </div>
+        
+        <div class="btn-center-wrap">
+             <a href="{{ url_for('main.orders') }}" class="nav-links" style="display:inline-block; border-bottom: 1px solid var(--gold); padding-bottom:5px; text-decoration:none; color:var(--gold); letter-spacing:4px; text-transform:uppercase; font-size:0.9rem;">View Full Order System</a>
+        </div>
+    </section>
+
+    <footer>
+        <a href="#" class="footer-logo">RMS<span class="brand-ot">(OT)</span></a>
+        <p class="footer-info">123 Heritage Avenue, Metropolis, NY<br>info@rms.local &nbsp;&nbsp;|&nbsp;&nbsp; +1 212 555 0198</p>
+        
+        <div class="footer-socials">
+            <a href="#"><i class="fab fa-instagram"></i></a>
+            <a href="#"><i class="fab fa-facebook-f"></i></a>
+            <a href="#"><i class="fab fa-twitter"></i></a>
+            <a href="#"><i class="fab fa-pinterest"></i></a>
+        </div>
+        
+        <div class="footer-bottom">
+            &copy; 2026 RMS(OT). Restaurant Management System.
+        </div>
+    </footer>
+
+    <script>
+        window.addEventListener('scroll', () => {
+            const nav = document.getElementById('navbar');
+            if (window.scrollY > 50) {
+                nav.classList.add('scrolled');
+            } else {
+                nav.classList.remove('scrolled');
+            }
+        });
+    </script>
+</body>
+</html>

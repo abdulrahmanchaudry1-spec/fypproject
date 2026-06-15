@@ -1,0 +1,84 @@
+﻿{% extends "base.html" %}
+{% block title %}Expirary - RMS(OT){% endblock %}
+{% block page_title %}Ingredient expiry{% endblock %}
+{% block content %}
+<div class="exp-page mgmt-page">
+  <p class="exp-lead">Ingredients that have an expiry date set. <strong>0 months</strong> lists items already expired; <strong>1–12 months</strong> lists items expiring from today through that window (same idea as the desktop POS).</p>
+  <div class="exp-form-card">
+    <div class="exp-form-grid" style="grid-template-columns: minmax(140px, auto) 1fr; align-items: center;">
+      <label for="expMonths">Expiry window</label>
+      <select id="expMonths" class="exp-input">
+        <option value="0">Already expired (before today)</option>
+        <option value="1">Within 1 month</option>
+        <option value="2">Within 2 months</option>
+        <option value="3">Within 3 months</option>
+        <option value="4">Within 4 months</option>
+        <option value="5">Within 5 months</option>
+        <option value="6" selected>Within 6 months</option>
+        <option value="7">Within 7 months</option>
+        <option value="8">Within 8 months</option>
+        <option value="9">Within 9 months</option>
+        <option value="10">Within 10 months</option>
+        <option value="11">Within 11 months</option>
+        <option value="12">Within 12 months</option>
+      </select>
+    </div>
+    <div class="exp-form-actions">
+      <button type="button" class="btn btn-primary" id="expRefresh">Refresh</button>
+      <button type="button" class="btn btn-secondary" id="expPrint">Print</button>
+    </div>
+    <p class="mgmt-status" id="expStatus"></p>
+  </div>
+  <div class="exp-table-card">
+    <h3 class="exp-section-title">Ingredients</h3>
+    <div class="table-wrapper mgmt-table-wrap">
+      <table class="data-table mgmt-table">
+        <thead>
+          <tr><th>ID</th><th>Name</th><th>Code</th><th>Category</th><th>Supplier</th><th>Expiry</th><th>Stock</th><th>Unit</th></tr>
+        </thead>
+        <tbody id="expBody"></tbody>
+      </table>
+    </div>
+  </div>
+</div>
+{% endblock %}
+{% block scripts %}
+<script>
+function escapeHtml(s) {
+  const d = document.createElement('div');
+  d.textContent = s == null ? '' : String(s);
+  return d.innerHTML;
+}
+
+async function expLoad() {
+  const months = document.getElementById('expMonths').value;
+  document.getElementById('expStatus').textContent = 'Loading…';
+  const r = await fetch('/api/expirary/ingredients?months=' + encodeURIComponent(months));
+  const data = await r.json();
+  if (!data.ok) {
+    document.getElementById('expStatus').textContent = data.error || 'Error';
+    document.getElementById('expBody').innerHTML = '';
+    return;
+  }
+  const rows = data.ingredients || [];
+  document.getElementById('expBody').innerHTML = rows.map(ing => `
+    <tr>
+      <td>${ing.id}</td>
+      <td>${escapeHtml(ing.name)}</td>
+      <td>${escapeHtml(ing.code)}</td>
+      <td>${escapeHtml(ing.category)}</td>
+      <td>${escapeHtml(ing.supplier)}</td>
+      <td>${escapeHtml(ing.expiry_date || '')}</td>
+      <td>${Number(ing.stock).toFixed(3)}</td>
+      <td>${escapeHtml(ing.unit)}</td>
+    </tr>`).join('');
+  document.getElementById('expStatus').textContent = rows.length + ' ingredient(s) · filter months: ' + (data.filter_months != null ? data.filter_months : months);
+}
+
+document.getElementById('expRefresh').onclick = expLoad;
+document.getElementById('expMonths').onchange = expLoad;
+document.getElementById('expPrint').onclick = () => window.print();
+
+expLoad();
+</script>
+{% endblock %}

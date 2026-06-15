@@ -1,0 +1,224 @@
+﻿{% extends "base.html" %}
+{% block title %}Ingredients & Stock - RMS(OT){% endblock %}
+{% block page_title %}Ingredients & Stock{% endblock %}
+{% block content %}
+<div class="ing-view">
+  <div class="ing-header">
+    <h2>🥩 Ingredient Management</h2>
+    <a href="/menu" class="ing-header-link">🍔 Menu Management</a>
+  </div>
+
+  <div class="ing-tabs">
+    <button type="button" class="ing-tab active" data-tab="ingredients">Ingredients</button>
+    <button type="button" class="ing-tab" data-tab="categories">Categories</button>
+    <button type="button" class="ing-tab" data-tab="stock">Stock Management</button>
+  </div>
+
+  <!-- Tab 1: Ingredients -->
+  <div class="ing-tab-content active" id="tab-ingredients">
+    <div class="ing-toolbar">
+      <button type="button" class="ing-btn ing-btn-green" onclick="openIngModal()">➕ Add New Ingredient</button>
+      <button type="button" class="ing-btn ing-btn-blue" onclick="loadIngredients()">🔄 Refresh</button>
+      <span class="ing-spacer"></span>
+      <input type="text" id="ingSearch" class="ing-search-input" placeholder="Search ingredients (name / code / category)...">
+    </div>
+    <div class="ing-table-wrap">
+      <table class="ing-table">
+        <thead><tr><th>ID</th><th>Name</th><th>Code</th><th>Category</th><th>Stock</th><th>Unit</th><th>Min Stock</th><th>Purchase Price</th><th>Description</th><th>Actions</th></tr></thead>
+        <tbody id="ingredientsBody"></tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- Tab 2: Categories -->
+  <div class="ing-tab-content" id="tab-categories">
+    <div class="ing-toolbar">
+      <button type="button" class="ing-btn ing-btn-green" onclick="openIngCatModal()">➕ Add Category</button>
+      <button type="button" class="ing-btn ing-btn-blue" onclick="loadIngCategories()">🔄 Refresh</button>
+      <span class="ing-spacer"></span>
+      <input type="text" id="ingCatSearch" class="ing-search-input" placeholder="Search categories...">
+    </div>
+    <div class="ing-table-wrap">
+      <table class="ing-table">
+        <thead><tr><th>ID</th><th>Name</th><th>Description</th><th>Actions</th></tr></thead>
+        <tbody id="ingCategoriesBody"></tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- Tab 3: Stock Management -->
+  <div class="ing-tab-content" id="tab-stock">
+    <div class="ing-stock-cards">
+      <div class="ing-card ing-card-blue"><span>Total Ingredients</span><strong id="stockTotal">0</strong></div>
+      <div class="ing-card ing-card-orange"><span>Low Stock Items</span><strong id="stockLow">0</strong></div>
+      <div class="ing-card ing-card-green"><span>Total Stock Value</span><strong id="stockValue">Rs. 0</strong></div>
+      <div class="ing-card ing-card-red"><span>Critical Items</span><strong id="stockCritical">0</strong></div>
+    </div>
+    <div class="ing-table-wrap">
+      <table class="ing-table">
+        <thead><tr><th>ID</th><th>Name</th><th>Category</th><th>Current Stock</th><th>Min Stock</th><th>Unit</th><th>Value</th><th>Status</th></tr></thead>
+        <tbody id="stockBody"></tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+<!-- Ingredient Modal -->
+<div id="ingModal" class="ing-modal" style="display:none;">
+  <div class="ing-modal-content">
+    <h3 id="ingModalTitle">Add New Ingredient</h3>
+    <div class="ing-form">
+      <label>Name: <input type="text" id="ingName" placeholder="e.g. Mozzarella Cheese"></label>
+      <label>Code: <input type="text" id="ingCode" placeholder="Optional unique code"></label>
+      <label>Category: <select id="ingCategory"></select></label>
+      <label>Unit: <select id="ingUnit"><option value="kg">kg</option><option value="g">g</option><option value="pcs">pcs</option><option value="L">L</option><option value="ml">ml</option></select></label>
+      <label>Current Stock: <input type="number" id="ingStock" step="0.01" min="0" value="0"></label>
+      <label>Min Stock Level: <input type="number" id="ingMinStock" step="0.01" min="0" value="1"></label>
+      <label>Purchase Price per Unit (Rs.): <input type="number" id="ingPrice" step="0.01" min="0" value="0"></label>
+      <label>Description: <textarea id="ingDesc" rows="2" placeholder="Optional"></textarea></label>
+    </div>
+    <div class="ing-modal-actions">
+      <button type="button" class="ing-btn ing-btn-green" onclick="saveIngredient()">Save</button>
+      <button type="button" class="ing-btn ing-btn-gray" onclick="closeIngModal()">Cancel</button>
+    </div>
+  </div>
+</div>
+
+<!-- Ingredient Category Modal -->
+<div id="ingCatModal" class="ing-modal" style="display:none;">
+  <div class="ing-modal-content">
+    <h3 id="ingCatModalTitle">Add Category</h3>
+    <div class="ing-form">
+      <label>Name: <input type="text" id="ingCatName" placeholder="e.g. Cheese, Meat"></label>
+      <label>Description: <textarea id="ingCatDesc" rows="2" placeholder="Optional"></textarea></label>
+    </div>
+    <div class="ing-modal-actions">
+      <button type="button" class="ing-btn ing-btn-green" onclick="saveIngCategory()">Save</button>
+      <button type="button" class="ing-btn ing-btn-gray" onclick="closeIngCatModal()">Cancel</button>
+    </div>
+  </div>
+</div>
+
+<script>
+const ingState = { ingId: null, ingCatId: null };
+
+document.addEventListener('DOMContentLoaded', function() {
+  loadIngredients();
+  loadIngCategories();
+  loadStock();
+
+  document.querySelectorAll('.ing-tab').forEach(t => {
+    t.addEventListener('click', () => {
+      document.querySelectorAll('.ing-tab').forEach(x => x.classList.remove('active'));
+      document.querySelectorAll('.ing-tab-content').forEach(x => x.classList.remove('active'));
+      t.classList.add('active');
+      document.getElementById('tab-' + t.dataset.tab).classList.add('active');
+      if (t.dataset.tab === 'stock') loadStock();
+    });
+  });
+
+  let ingDeb, catDeb;
+  document.getElementById('ingSearch').addEventListener('input', () => { clearTimeout(ingDeb); ingDeb = setTimeout(loadIngredients, 200); });
+  document.getElementById('ingCatSearch').addEventListener('input', () => { clearTimeout(catDeb); catDeb = setTimeout(loadIngCategories, 200); });
+});
+
+function esc(s) { return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
+
+function loadIngredients() {
+  const search = document.getElementById('ingSearch').value.trim();
+  fetch(`/api/ingredients/list?search=${encodeURIComponent(search)}`).then(r => r.json()).then(data => {
+    const items = Array.isArray(data) ? data : [];
+    const tbody = document.getElementById('ingredientsBody');
+    tbody.innerHTML = items.length === 0 ? '<tr><td colspan="10" class="ing-empty">No ingredients found.</td></tr>' : items.map(i => `
+      <tr class="${i.current_stock <= i.min_stock_level ? 'ing-low' : ''}">
+        <td>${i.id}</td>
+        <td><strong>${esc(i.name)}</strong></td>
+        <td>${esc(i.code)}</td>
+        <td>${esc(i.category)}</td>
+        <td>${i.current_stock.toFixed(2)}</td>
+        <td>${esc(i.unit)}</td>
+        <td>${i.min_stock_level.toFixed(2)}</td>
+        <td>Rs. ${(i.purchase_price_per_unit||0).toFixed(2)}</td>
+        <td>${esc((i.description||'').substring(0,60))}${(i.description||'').length>60?'...':''}</td>
+        <td><button type="button" class="ing-act ing-edit" onclick="editIngredient(${i.id})">✏️</button><button type="button" class="ing-act ing-del" onclick="deleteIngredient(${i.id},'${esc(i.name).replace(/'/g,"\\'")}')">🗑️</button></td>
+      </tr>
+    `).join('');
+  });
+}
+
+function loadIngCategories() {
+  const search = document.getElementById('ingCatSearch').value.trim();
+  fetch(`/api/ingredient-categories?search=${encodeURIComponent(search)}`).then(r => r.json()).then(data => {
+    const cats = Array.isArray(data) ? data : [];
+    const tbody = document.getElementById('ingCategoriesBody');
+    tbody.innerHTML = cats.length === 0 ? '<tr><td colspan="4" class="ing-empty">No categories found.</td></tr>' : cats.map(c => `
+      <tr><td>${c.id}</td><td>${esc(c.name)}</td><td>${esc(c.description||'')}</td>
+      <td><button type="button" class="ing-act ing-edit" onclick="editIngCategory(${c.id},'${esc(c.name).replace(/'/g,"\\'")}','${esc(c.description||'').replace(/'/g,"\\'")}')">✏️</button><button type="button" class="ing-act ing-del" onclick="deleteIngCategory(${c.id},'${esc(c.name).replace(/'/g,"\\'")}')">🗑️</button></td></tr>
+    `).join('');
+  });
+}
+
+function loadStock() {
+  fetch('/api/ingredients/stock').then(r => r.json()).then(d => {
+    const items = d.items || [];
+    document.getElementById('stockTotal').textContent = d.total_count || 0;
+    document.getElementById('stockLow').textContent = d.low_stock_count || 0;
+    document.getElementById('stockValue').textContent = 'Rs. ' + (d.total_value || 0).toFixed(2);
+    document.getElementById('stockCritical').textContent = d.critical_count || 0;
+    const tbody = document.getElementById('stockBody');
+    tbody.innerHTML = items.length === 0 ? '<tr><td colspan="8" class="ing-empty">No stock data.</td></tr>' : items.map(i => `
+      <tr class="${i.status==='Out of Stock'?'ing-critical':i.status==='Low Stock'?'ing-low':''}">
+        <td>${i.id}</td><td>${esc(i.name)}</td><td>${esc(i.category)}</td>
+        <td>${i.current_stock.toFixed(2)}</td><td>${i.min_stock_level.toFixed(2)}</td><td>${esc(i.unit)}</td>
+        <td>Rs. ${(i.value||0).toFixed(2)}</td><td>${esc(i.status)}</td>
+      </tr>
+    `).join('');
+  });
+}
+
+function openIngModal(id) {
+  ingState.ingId = id || null;
+  document.getElementById('ingModalTitle').textContent = id ? 'Edit Ingredient' : 'Add New Ingredient';
+  document.getElementById('ingName').value = ''; document.getElementById('ingCode').value = '';
+  document.getElementById('ingStock').value = '0'; document.getElementById('ingMinStock').value = '1';
+  document.getElementById('ingPrice').value = '0'; document.getElementById('ingDesc').value = '';
+  fetch('/api/ingredient-categories').then(r => r.json()).then(cats => {
+    const sel = document.getElementById('ingCategory');
+    sel.innerHTML = '<option value="">-- Select --</option>';
+    (cats||[]).forEach(c => { const o = document.createElement('option'); o.value = c.id; o.textContent = c.name; sel.appendChild(o); });
+    if (id) fetch(`/api/ingredients/${id}`).then(r => r.json()).then(m => { if(m.id){ document.getElementById('ingName').value=m.name; document.getElementById('ingCode').value=m.code||''; document.getElementById('ingCategory').value=m.category_id||''; document.getElementById('ingUnit').value=m.unit||'kg'; document.getElementById('ingStock').value=m.current_stock||0; document.getElementById('ingMinStock').value=m.min_stock_level||1; document.getElementById('ingPrice').value=m.purchase_price_per_unit||0; document.getElementById('ingDesc').value=m.description||''; }});
+  });
+  document.getElementById('ingModal').style.display = 'flex';
+}
+function closeIngModal() { document.getElementById('ingModal').style.display = 'none'; }
+
+function saveIngredient() {
+  const id = ingState.ingId;
+  const payload = { name: document.getElementById('ingName').value.trim(), code: document.getElementById('ingCode').value.trim(), category_id: document.getElementById('ingCategory').value, description: document.getElementById('ingDesc').value.trim(), current_stock: parseFloat(document.getElementById('ingStock').value)||0, min_stock_level: parseFloat(document.getElementById('ingMinStock').value)||1, unit: document.getElementById('ingUnit').value||'kg', purchase_price_per_unit: parseFloat(document.getElementById('ingPrice').value)||0 };
+  if (!payload.name || !payload.category_id) { alert('Name and category required'); return; }
+  const url = id ? `/api/ingredients/${id}` : '/api/ingredients'; const method = id ? 'PUT' : 'POST';
+  fetch(url, { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) }).then(r => r.json()).then(d => { if (d.ok) { alert(id?'Updated!':'Added!'); closeIngModal(); loadIngredients(); loadStock(); } else alert('Error: ' + (d.error||'')); }).catch(e => alert('Error: '+e.message));
+}
+function editIngredient(id) { openIngModal(id); }
+function deleteIngredient(id, name) { if (!confirm('Delete \''+name+'\'?')) return; fetch(`/api/ingredients/${id}`, { method: 'DELETE' }).then(r => r.json()).then(d => { if (d.ok) { alert('Deleted!'); loadIngredients(); loadStock(); } else alert('Error: ' + (d.error||'')); }); }
+
+function openIngCatModal(id) {
+  ingState.ingCatId = id || null;
+  document.getElementById('ingCatModalTitle').textContent = id ? 'Edit Category' : 'Add Category';
+  document.getElementById('ingCatName').value = ''; document.getElementById('ingCatDesc').value = '';
+  if (id) fetch('/api/ingredient-categories').then(r => r.json()).then(cats => { const c = (cats||[]).find(x=>x.id===id); if(c){ document.getElementById('ingCatName').value=c.name; document.getElementById('ingCatDesc').value=c.description||''; }});
+  document.getElementById('ingCatModal').style.display = 'flex';
+}
+function editIngCategory(id, name, desc) { ingState.ingCatId = id; document.getElementById('ingCatModalTitle').textContent = 'Edit Category'; document.getElementById('ingCatName').value = name; document.getElementById('ingCatDesc').value = desc || ''; document.getElementById('ingCatModal').style.display = 'flex'; }
+function closeIngCatModal() { document.getElementById('ingCatModal').style.display = 'none'; }
+
+function saveIngCategory() {
+  const id = ingState.ingCatId;
+  const payload = { name: document.getElementById('ingCatName').value.trim(), description: document.getElementById('ingCatDesc').value.trim() };
+  if (!payload.name) { alert('Name required'); return; }
+  const url = id ? `/api/ingredient-categories/${id}` : '/api/ingredient-categories'; const method = id ? 'PUT' : 'POST';
+  fetch(url, { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) }).then(r => r.json()).then(d => { if (d.ok) { alert(id?'Updated!':'Added!'); closeIngCatModal(); loadIngCategories(); loadIngredients(); } else alert('Error: ' + (d.error||'')); }).catch(e => alert('Error: '+e.message));
+}
+function deleteIngCategory(id, name) { if (!confirm('Delete \''+name+'\'?')) return; fetch(`/api/ingredient-categories/${id}`, { method: 'DELETE' }).then(r => r.json()).then(d => { if (d.ok) { alert('Deleted!'); loadIngCategories(); loadIngredients(); } else alert('Error: ' + (d.error||'')); }); }
+</script>
+{% endblock %}

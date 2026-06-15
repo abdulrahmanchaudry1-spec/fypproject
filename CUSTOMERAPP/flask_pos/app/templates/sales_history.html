@@ -1,0 +1,211 @@
+﻿{% extends "base.html" %}
+{% block title %}Sales History - RMS(OT){% endblock %}
+{% block page_title %}Sales History{% endblock %}
+{% block content %}
+<div class="sh-page">
+  <h2 class="sh-title">Sale History</h2>
+
+  <div class="sh-group">
+    <h4 class="sh-group-title">Receipt</h4>
+    <label class="sh-inline"><input type="checkbox" id="shPrintReceipt" checked> Print receipt</label>
+    <label class="sh-inline"><input type="checkbox" id="shSaveReceipt" checked> Save receipt</label>
+    <span class="sh-label">Size:</span>
+    <label class="sh-inline"><input type="radio" name="shReceiptSize" value="80" checked> 80mm thermal</label>
+    <label class="sh-inline"><input type="radio" name="shReceiptSize" value="a4"> A4</label>
+  </div>
+
+  <div class="sh-toolbar">
+    <label for="shSearch">Search</label>
+    <input type="text" id="shSearch" class="sh-search-input" placeholder="Enter Sale ID or Customer Name">
+    <button type="button" class="btn btn-primary" id="shBtnSearch">Search</button>
+    <button type="button" class="btn btn-secondary" id="shBtnRefresh">Refresh</button>
+  </div>
+  <p class="sh-status" id="shStatus"></p>
+
+  <div class="table-wrapper sh-table-wrap">
+    <table class="data-table sh-table">
+      <thead>
+        <tr>
+          <th>Transaction ID</th>
+          <th>Type</th>
+          <th>Customer</th>
+          <th>Items</th>
+          <th>Date</th>
+          <th>Total</th>
+          <th>Discount</th>
+          <th>Status</th>
+          <th>Actions</th>
+        </tr>
+      </thead>
+      <tbody id="shTableBody"></tbody>
+    </table>
+  </div>
+
+  <div class="sh-pagination">
+    <button type="button" class="btn btn-secondary" id="shPrev" disabled>Previous</button>
+    <span id="shPageLabel">Page 1 of 1</span>
+    <button type="button" class="btn btn-secondary" id="shNext" disabled>Next</button>
+    <label class="sh-jump">Jump to</label>
+    <input type="number" id="shJumpPage" class="sh-jump-input" min="1" value="1">
+    <button type="button" class="btn btn-secondary" id="shGo">Go</button>
+    <span class="sh-total" id="shTotalLabel">Total transactions: 0</span>
+  </div>
+</div>
+
+<div id="shModalBackdrop" class="sh-modal-backdrop" style="display:none;" onclick="if(event.target===this) shCloseModal();"></div>
+<div id="shModal" class="sh-modal" style="display:none;" role="dialog">
+  <div class="sh-modal-head">
+    <span id="shModalTitle">Details</span>
+    <button type="button" class="sh-modal-x" onclick="shCloseModal()">&times;</button>
+  </div>
+  <div class="sh-modal-body" id="shModalBody"></div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+const shState = { page: 1, perPage: 100, totalPages: 1, total: 0 };
+
+async function shLoad() {
+  const q = document.getElementById('shSearch').value.trim();
+  const u = new URL('/api/sales-history', window.location.origin);
+  u.searchParams.set('page', shState.page);
+  u.searchParams.set('per_page', shState.perPage);
+  if (q) u.searchParams.set('search', q);
+  document.getElementById('shStatus').textContent = 'Loading…';
+  try {
+    const r = await fetch(u);
+    const data = await r.json();
+    if (!data.ok) throw new Error(data.error || 'Error');
+    shState.total = data.total || 0;
+    shState.totalPages = data.total_pages || 1;
+    const isSearch = !!q;
+    document.getElementById('shTableBody').innerHTML = (data.rows || []).map(row => `
+      <tr>
+        <td>${row.transaction_id}</td>
+        <td>${row.type_label || ''}</td>
+        <td>${escapeHtml(row.customer || '')}</td>
+        <td>${row.items || ''}</td>
+        <td>${formatDate(row.date)}</td>
+        <td>Rs. ${(row.total_amount||0).toFixed(2)}</td>
+        <td>Rs. ${(row.discount||0).toFixed(2)}</td>
+        <td>${escapeHtml(row.status || '')}</td>
+        <td><button type="button" class="btn btn-primary btn-sm sh-view-btn"
+          data-vff="${row.view_fast_food_id != null ? row.view_fast_food_id : ''}"
+          data-vs="${row.view_sale_id != null ? row.view_sale_id : ''}">View Details</button></td>
+      </tr>`).join('');
+    document.getElementById('shPageLabel').textContent = isSearch ? 'Search results' : `Page ${data.page} of ${shState.totalPages}`;
+    document.getElementById('shTotalLabel').textContent = `Total transactions: ${shState.total}`;
+    document.getElementById('shJumpPage').value = String(data.page || 1);
+    document.getElementById('shJumpPage').max = String(shState.totalPages);
+    document.getElementById('shPrev').disabled = isSearch || (data.page || 1) <= 1;
+    document.getElementById('shNext').disabled = isSearch || (data.page || 1) >= shState.totalPages;
+    document.getElementById('shGo').disabled = isSearch;
+    document.getElementById('shJumpPage').disabled = isSearch;
+    if (isSearch) {
+      document.getElementById('shStatus').textContent = shState.total ? `Found ${shState.total} transaction(s).` : 'No matching transactions.';
+    } else {
+      document.getElementById('shStatus').textContent = 'Sales history loaded.';
+    }
+  } catch (e) {
+    document.getElementById('shStatus').textContent = 'Error: ' + e.message;
+    document.getElementById('shTableBody').innerHTML = '';
+  }
+}
+
+function escapeHtml(s) {
+  const d = document.createElement('div');
+  d.textContent = s;
+  return d.innerHTML;
+}
+
+function formatDate(iso) {
+  if (!iso) return '—';
+  try {
+    const d = new Date(iso);
+    const pad = n => String(n).padStart(2, '0');
+    return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()) + ' '
+      + pad(d.getHours()) + ':' + pad(d.getMinutes()) + ':' + pad(d.getSeconds());
+  } catch (e) { return iso; }
+}
+
+async function shViewFf(id) {
+  const r = await fetch(`/api/sales-history/view/fast-food/${id}`);
+  const data = await r.json();
+  if (!data.ok) { alert(data.error || 'Not found'); return; }
+  const d = data.detail;
+  const sum = d.summary || {};
+  const ot = (sum.order_type || d.order_type || 'dine_in').replace(/_/g, ' ');
+  const cust = (typeof d.customer === 'string' && d.customer) ? d.customer : (d.customer_name || 'Walk-in Customer');
+  const lines = (d.items || []).map(i => `<tr><td>${escapeHtml(i.name||'')}</td><td>${escapeHtml(i.size||'')}</td><td>${i.quantity}</td><td>Rs.${(i.unit_price||0).toFixed(2)}</td><td>Rs.${(i.total_price||0).toFixed(2)}</td></tr>`).join('');
+  document.getElementById('shModalTitle').textContent = `Fast Food Order Details — #${d.order_number || ''}`;
+  document.getElementById('shModalBody').innerHTML = `
+    <div class="sh-detail-head">
+      <span><strong>Order</strong> #${escapeHtml(String(d.order_number||''))}</span>
+      <span><strong>Status</strong> ${escapeHtml(d.order_status||'')}</span>
+      <span><strong>Payment</strong> ${escapeHtml(d.payment_status||'')}</span>
+      <span><strong>Type</strong> ${escapeHtml(ot)}</span>
+      <span><strong>Customer</strong> ${escapeHtml(cust)}</span>
+      <span><strong>Date</strong> ${formatDate(d.created_at)}</span>
+    </div>
+    <p class="sh-detail-subtitle">Order items</p>
+    <table class="data-table"><thead><tr><th>Item</th><th>Size</th><th>Qty</th><th>Unit</th><th>Total</th></tr></thead><tbody>${lines}</tbody></table>
+    <div class="sh-detail-summary">
+      <p><strong>Order summary</strong></p>
+      <p>Subtotal: Rs. ${(sum.subtotal||0).toFixed(2)} · Tax: Rs. ${(sum.tax_amount||0).toFixed(2)} · Discount: Rs. ${(sum.discount_amount||0).toFixed(2)}</p>
+      <p class="sh-detail-total">TOTAL: Rs. ${(sum.total_amount != null ? sum.total_amount : d.total_amount || 0).toFixed(2)}</p>
+    </div>
+    <p class="sh-sum"><button type="button" class="btn btn-secondary btn-sm" onclick="window.print()">Print</button></p>`;
+  document.getElementById('shModalBackdrop').style.display = 'block';
+  document.getElementById('shModal').style.display = 'block';
+}
+
+async function shViewSale(id) {
+  const r = await fetch(`/api/sales-history/view/sale/${id}`);
+  const data = await r.json();
+  if (!data.ok) { alert(data.error || 'Not found'); return; }
+  const d = data.detail;
+  const lines = (d.items || []).map(i => `<tr><td>${escapeHtml(i.name||'')}</td><td>${i.quantity}</td><td>Rs.${(i.unit_price||0).toFixed(2)}</td><td>Rs.${(i.total_price||0).toFixed(2)}</td></tr>`).join('');
+  document.getElementById('shModalTitle').textContent = `Sale #${d.id}`;
+  document.getElementById('shModalBody').innerHTML = `
+    <p>${escapeHtml(d.customer||'')} · ${formatDate(d.sale_date)}</p>
+    <p>Payment: ${escapeHtml(d.payment_method||'')} · FF: ${escapeHtml(d.fast_food_order_number || '—')}</p>
+    <table class="data-table"><thead><tr><th>Product</th><th>Qty</th><th>Unit</th><th>Line</th></tr></thead><tbody>${lines}</tbody></table>
+    <p><strong>Total</strong> Rs. ${(d.total_amount||0).toFixed(2)} · Discount Rs. ${(d.discount||0).toFixed(2)}</p>`;
+  document.getElementById('shModalBackdrop').style.display = 'block';
+  document.getElementById('shModal').style.display = 'block';
+}
+
+function shCloseModal() {
+  document.getElementById('shModalBackdrop').style.display = 'none';
+  document.getElementById('shModal').style.display = 'none';
+}
+
+document.addEventListener('DOMContentLoaded', () => {
+  document.getElementById('shTableBody').addEventListener('click', function(e) {
+    const btn = e.target.closest('.sh-view-btn');
+    if (!btn) return;
+    const vff = btn.dataset.vff;
+    const vs = btn.dataset.vs;
+    if (vff) shViewFf(parseInt(vff, 10));
+    else if (vs) shViewSale(parseInt(vs, 10));
+  });
+  shLoad();
+  document.getElementById('shBtnSearch').addEventListener('click', () => { shState.page = 1; shLoad(); });
+  document.getElementById('shBtnRefresh').addEventListener('click', () => {
+    document.getElementById('shSearch').value = '';
+    shState.page = 1;
+    shLoad();
+  });
+  document.getElementById('shSearch').addEventListener('keydown', e => {
+    if (e.key === 'Enter') { e.preventDefault(); shState.page = 1; shLoad(); }
+  });
+  document.getElementById('shPrev').addEventListener('click', () => { if (shState.page > 1) { shState.page--; shLoad(); } });
+  document.getElementById('shNext').addEventListener('click', () => { if (shState.page < shState.totalPages) { shState.page++; shLoad(); } });
+  document.getElementById('shGo').addEventListener('click', () => {
+    const j = parseInt(document.getElementById('shJumpPage').value, 10);
+    if (j >= 1 && j <= shState.totalPages) { shState.page = j; shLoad(); }
+  });
+});
+</script>
+{% endblock %}

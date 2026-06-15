@@ -1,0 +1,157 @@
+﻿{% extends "base.html" %}
+{% block title %}CashBook History - RMS(OT){% endblock %}
+{% block page_title %}CashBook History{% endblock %}
+{% block content %}
+<div class="exp-page mgmt-page">
+  <p class="exp-lead">View previous register sessions (open/close records) — same columns as desktop CashBook History.</p>
+
+  <div class="exp-form-card">
+    <h3 class="exp-section-title">Filters</h3>
+    <div class="exp-form-grid" style="max-width:860px;">
+      <label>Start date</label>
+      <input type="date" id="cbhFrom" class="exp-input">
+      <label>End date</label>
+      <input type="date" id="cbhTo" class="exp-input">
+      <label>Status</label>
+      <select id="cbhStatus" class="exp-input">
+        <option value="all">All</option>
+        <option value="open">Open</option>
+        <option value="closed">Closed</option>
+      </select>
+    </div>
+    <div class="exp-form-actions">
+      <button type="button" class="btn btn-primary" id="cbhApply">Search</button>
+      <button type="button" class="btn btn-secondary" id="cbhReset">Reset</button>
+      <button type="button" class="btn btn-secondary" id="cbhRefresh">Refresh</button>
+    </div>
+  </div>
+
+  <div class="exp-table-card">
+    <h3 class="exp-section-title">Register sessions</h3>
+    <p class="mgmt-status" id="cbhStatusLine"></p>
+    <div class="table-wrapper mgmt-table-wrap">
+      <table class="data-table mgmt-table">
+        <thead>
+          <tr>
+            <th>ID</th>
+            <th>Opening</th>
+            <th>Closing</th>
+            <th>Opened by</th>
+            <th>Opening cash</th>
+            <th>Cash sales</th>
+            <th>Credit sales</th>
+            <th>Total sales</th>
+            <th>Discount</th>
+            <th>Expenses</th>
+            <th>Returns</th>
+            <th>Closing balance</th>
+            <th></th>
+          </tr>
+        </thead>
+        <tbody id="cbhBody"></tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+<div id="cbhModalBg" class="mgmt-modal-bg" style="display:none;"></div>
+<div id="cbhModal" class="mgmt-modal" style="display:none;">
+  <div class="mgmt-modal-head"><span id="cbhModalTitle">Register</span><button type="button" class="mgmt-modal-x" onclick="cbhClose()">&times;</button></div>
+  <div class="mgmt-modal-body" id="cbhModalBody"></div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+function rs(n){ const x=Number(n); if(x!==x) return 'Rs. 0.00'; return 'Rs. '+x.toLocaleString('en-PK',{minimumFractionDigits:2,maximumFractionDigits:2}); }
+function escapeHtml(s){ const d=document.createElement('div'); d.textContent=s==null?'':String(s); return d.innerHTML; }
+function cbhSetDefaults(){
+  const t=new Date(); const y=t.getFullYear(), m=String(t.getMonth()+1).padStart(2,'0'), d=String(t.getDate()).padStart(2,'0');
+  const end=y+'-'+m+'-'+d;
+  const startD=new Date(t); startD.setDate(startD.getDate()-7);
+  const sy=startD.getFullYear(), sm=String(startD.getMonth()+1).padStart(2,'0'), sd=String(startD.getDate()).padStart(2,'0');
+  document.getElementById('cbhFrom').value=sy+'-'+sm+'-'+sd;
+  document.getElementById('cbhTo').value=end;
+  document.getElementById('cbhStatus').value='all';
+}
+
+async function cbhLoad(){
+  const st=document.getElementById('cbhStatusLine'); st.textContent='Loading…';
+  const u=new URL('/api/register/history', window.location.origin);
+  const df=document.getElementById('cbhFrom').value;
+  const dt=document.getElementById('cbhTo').value;
+  const s=document.getElementById('cbhStatus').value;
+  if(df) u.searchParams.set('date_from', df);
+  if(dt) u.searchParams.set('date_to', dt);
+  if(s && s!=='all') u.searchParams.set('status', s);
+  try{
+    const r=await fetch(u);
+    const data=await r.json();
+    if(!data.ok) throw new Error(data.error||'Error');
+    const rows=data.rows||[];
+    document.getElementById('cbhBody').innerHTML=rows.map(x=>`
+      <tr>
+        <td>${x.id}</td>
+        <td>${escapeHtml(x.opening_date||'')}</td>
+        <td>${escapeHtml(x.closing_date||'')}</td>
+        <td>${escapeHtml(x.opened_by||'')}</td>
+        <td>${rs(x.opening_cash)}</td>
+        <td>${rs(x.cash_sales)}</td>
+        <td>${rs(x.credit_sales)}</td>
+        <td>${rs(x.total_sales)}</td>
+        <td>${rs(x.discount)}</td>
+        <td>${rs(x.expenses)}</td>
+        <td>${rs(x.return_amount)}</td>
+        <td><strong>${rs(x.closing_balance)}</strong></td>
+        <td><button type="button" class="btn btn-sm btn-primary cbh-view" data-id="${x.id}">View</button></td>
+      </tr>
+    `).join('');
+    st.textContent = rows.length ? `${rows.length} session(s).` : 'No sessions for filters.';
+  } catch(e){
+    document.getElementById('cbhBody').innerHTML='';
+    st.textContent='Error: '+e.message;
+  }
+}
+
+function cbhClose(){
+  document.getElementById('cbhModalBg').style.display='none';
+  document.getElementById('cbhModal').style.display='none';
+}
+
+async function cbhView(id){
+  const r=await fetch(`/api/register/history/${id}`);
+  const data=await r.json();
+  if(!data.ok){ alert(data.error||'Not found'); return; }
+  const d=data.detail||{};
+  document.getElementById('cbhModalTitle').textContent = `Register #${d.register_id||id}`;
+  const pairs = [
+    ['Opening date', d.opening_date], ['Opening cash', rs(d.opening_cash)],
+    ['Expenses', rs(d.expenses)], ['Cash sales', rs(d.cash_sales)],
+    ['Credit sales', rs(d.credit_sales)], ['Bank transfer sales', rs(d.bank_transfer_sales)],
+    ['Total sales', rs(d.total_sales)], ['Return sales', rs(d.return_sales)],
+    ['Salary paid', rs(d.salary_paid)], ['Hard cash purchases', rs(d.hard_cash_purchases)],
+    ['Bank transfer purchases', rs(d.bank_transfer_purchases)], ['Total purchase', rs(d.total_purchase)],
+    ['Credit purchases', rs(d.credit_purchases)], ['Closing balance', rs(d.closing_balance)],
+  ];
+  document.getElementById('cbhModalBody').innerHTML = `
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px 14px;">
+      ${pairs.map(p=>`<div><div style="font-size:12px;color:#64748b;">${escapeHtml(p[0])}</div><div style="font-weight:700;color:#0f172a;">${escapeHtml(p[1]||'—')}</div></div>`).join('')}
+    </div>`;
+  document.getElementById('cbhModalBg').style.display='block';
+  document.getElementById('cbhModal').style.display='block';
+}
+
+document.addEventListener('DOMContentLoaded', ()=>{
+  cbhSetDefaults();
+  cbhLoad();
+  document.getElementById('cbhApply').addEventListener('click', cbhLoad);
+  document.getElementById('cbhRefresh').addEventListener('click', cbhLoad);
+  document.getElementById('cbhReset').addEventListener('click', ()=>{ cbhSetDefaults(); cbhLoad(); });
+  document.getElementById('cbhBody').addEventListener('click', e=>{
+    const b=e.target.closest('.cbh-view'); if(!b) return;
+    cbhView(parseInt(b.dataset.id,10));
+  });
+  document.getElementById('cbhModalBg').addEventListener('click', e=>{ if(e.target===e.currentTarget) cbhClose(); });
+});
+</script>
+{% endblock %}

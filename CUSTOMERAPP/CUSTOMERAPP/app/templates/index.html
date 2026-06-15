@@ -1,0 +1,175 @@
+{% extends 'base.html' %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-3 px-1">
+    <h6 style="font-weight: 700; color:#333; margin:0;">Popular Now</h6>
+    <small style="color:var(--primary); font-weight:600;">See all</small>
+</div>
+
+<div class="row g-4">
+    {% for item in menu %}
+    <div class="col-6 col-md-4 col-xl-3 menu-item-card"
+        data-category="{{ item.category.name|lower if item.category else 'general' }}"
+        data-price="{% if item.sizes %}{{ item.sizes|map(attribute='price')|min }}{% else %}{{ item.price }}{% endif %}"
+        data-max-price="{% if item.sizes %}{{ item.sizes|map(attribute='price')|max }}{% else %}{{ item.price }}{% endif %}">
+        <div class="card h-100" style="cursor: pointer;" data-bs-toggle="modal"
+            data-bs-target="#itemDetailModal{{ item.id }}">
+            <div class="position-relative">
+                <img src="{{ item.image or 'https://via.placeholder.com/500x300?text=No+Image' }}" class="card-img-top"
+                    alt="{{ item.name }}">
+                <a href="{{ url_for('main.toggle_favorite', item_id=item.id) }}"
+                    class="position-absolute top-0 end-0 m-3 btn btn-light rounded-circle shadow-sm"
+                    style="width: 36px; height: 36px; display: flex; align-items: center; justify-content: center; {% if item.id in favorite_ids %}color: #e63946;{% else %}color: var(--primary);{% endif %}"
+                    onclick="event.stopPropagation();">
+                    <i class="{% if item.id in favorite_ids %}fas{% else %}far{% endif %} fa-heart"></i>
+                </a>
+            </div>
+            <div class="card-body">
+                <div>
+                    <span class="item-category-badge">{{ item.category.name if item.category else 'General' }}</span>
+                </div>
+                <h6 class="menu-item-title">{{ item.name }}</h6>
+                <div class="text-muted" style="font-size:0.83rem; line-height:1.35; min-height: 46px;">
+                    {{ item.description | truncate(90) if item.description else 'Delicious choice made fresh.' }}
+                </div>
+                <div class="menu-card-footer">
+                    <div>
+                        {% if item.sizes %}
+                        <span class="menu-price">From Rs.{{ item.sizes|map(attribute='price')|min }}</span>
+                        {% else %}
+                        <span class="menu-price">Rs.{{ item.price }}</span>
+                        {% endif %}
+                    </div>
+                    {% if item.sizes %}
+                    <button type="button" class="btn-add" data-bs-toggle="modal"
+                        data-bs-target="#sizeModal{{ item.id }}" onclick="event.stopPropagation();">
+                        <i class="fas fa-plus" style="font-size: 0.8rem;"></i>
+                    </button>
+                    {% else %}
+                    <form action="{{ url_for('main.add_to_cart', item_id=item.id) }}" method="POST"
+                        onclick="event.stopPropagation();">
+                        <button type="submit" class="btn-add"><i class="fas fa-plus"
+                                style="font-size: 0.8rem;"></i></button>
+                    </form>
+                    {% endif %}
+                </div>
+                {% if item.sizes %}
+                <div class="item-sizes mt-3">
+                    {% for size in item.sizes[:2] %}
+                    <span class="size-pill" data-bs-toggle="modal" data-bs-target="#sizeModal{{ item.id }}">
+                        <span class="size-name">{{ size.name|lower }}</span>
+                        <span class="size-price">Rs.{{ size.price }}</span>
+                    </span>
+                    {% endfor %}
+                    {% if item.sizes|length > 2 %}
+                    <button type="button" class="size-pill size-more-pill" data-bs-toggle="modal"
+                        data-bs-target="#sizeModal{{ item.id }}">
+                        +{{ item.sizes|length - 2 }} more
+                    </button>
+                    {% endif %}
+                </div>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+    {% else %}
+    <div class="col-12 text-center py-5">
+        <p class="text-muted">No items found. Waiting for sync...</p>
+    </div>
+    {% endfor %}
+</div>
+
+<!-- Modals Section -->
+{% for item in menu %}
+{% if item.sizes %}
+<div class="modal fade" id="sizeModal{{ item.id }}" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content rounded-4 border-0">
+            <div class="modal-header border-0">
+                <h5 class="modal-title fw-bold">{{ item.name }}</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body">
+                <p class="text-muted small">Select a size:</p>
+                <div class="list-group">
+                    {% for size in item.sizes %}
+                    <form action="{{ url_for('main.add_to_cart', item_id=item.id) }}" method="POST" class="w-100">
+                        <input type="hidden" name="size_id" value="{{ size.id }}">
+                        <button type="submit"
+                            class="list-group-item list-group-item-action d-flex justify-content-between align-items-center mb-2 rounded-3 border">
+                            <span>{{ size.name|lower }}</span>
+                            <span class="fw-bold">Rs.{{ size.price }}</span>
+                        </button>
+                    </form>
+                    {% endfor %}
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endif %}
+{% endfor %}
+
+<!-- Item Detail Modals -->
+{% for item in menu %}
+<div class="modal fade" id="itemDetailModal{{ item.id }}" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-lg">
+        <div class="modal-content rounded-4 border-0">
+            <div class="modal-header border-0">
+                <h5 class="modal-title fw-bold">{{ item.name }}</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body">
+                <div class="row">
+                    <div class="col-md-6">
+                        <img src="{{ item.image or 'https://via.placeholder.com/500x300?text=No+Image' }}"
+                            class="img-fluid rounded-3 mb-3" alt="{{ item.name }}">
+                    </div>
+                    <div class="col-md-6">
+                        <span class="badge bg-primary mb-2">{{ item.category.name if item.category else 'General'
+                            }}</span>
+
+                        {% if item.description %}
+                        <h6 class="fw-bold mt-3">Description</h6>
+                        <p class="text-muted">{{ item.description }}</p>
+                        {% endif %}
+
+                        <h6 class="fw-bold mt-3">Pricing</h6>
+                        {% if item.sizes %}
+                        <div class="list-group mb-3">
+                            {% for size in item.sizes %}
+                            <div
+                                class="list-group-item d-flex justify-content-between align-items-center rounded-3 mb-2">
+                                <span>{{ size.name }}</span>
+                                <span class="fw-bold text-primary">Rs.{{ size.price }}</span>
+                            </div>
+                            {% endfor %}
+                        </div>
+                        {% else %}
+                        <p class="text-primary fw-bold fs-4">Rs.{{ item.price }}</p>
+                        {% endif %}
+
+                        <div class="mt-4">
+                            {% if item.sizes %}
+                            <button type="button" class="btn btn-primary w-100 rounded-pill py-2"
+                                data-bs-dismiss="modal" data-bs-toggle="modal" data-bs-target="#sizeModal{{ item.id }}">
+                                <i class="fas fa-shopping-cart me-2"></i>Add to Cart
+                            </button>
+                            {% else %}
+                            <form action="{{ url_for('main.add_to_cart', item_id=item.id) }}" method="POST">
+                                <button type="submit" class="btn btn-primary w-100 rounded-pill py-2">
+                                    <i class="fas fa-shopping-cart me-2"></i>Add to Cart
+                                </button>
+                            </form>
+                            {% endif %}
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endfor %}
+{% endblock %}
+
+{% include 'filter_modal.html' %}

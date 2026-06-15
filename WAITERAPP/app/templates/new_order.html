@@ -1,0 +1,550 @@
+{% extends 'base.html' %}
+{% block title %}New Order — RMS(OT) Waiter{% endblock %}
+
+{% block content %}
+<div class="menu-layout">
+    <!-- LEFT: Menu Items -->
+    <div class="menu-left">
+        <!-- Order Type + Table Selection -->
+        <div style="display:flex;gap:10px;margin-bottom:12px;align-items:center;flex-wrap:wrap;">
+            <div class="order-type-selector" style="flex:1;min-width:300px;">
+                <div class="order-type-btn active" data-type="dine_in" onclick="setOrderType('dine_in', this)">
+                    <i class="fas fa-utensils"></i> Dine In
+                </div>
+                <div class="order-type-btn" data-type="takeaway" onclick="setOrderType('takeaway', this)">
+                    <i class="fas fa-shopping-bag"></i> Takeaway
+                </div>
+                <div class="order-type-btn" data-type="delivery" onclick="setOrderType('delivery', this)">
+                    <i class="fas fa-motorcycle"></i> Delivery
+                </div>
+            </div>
+            <div id="tableSelector" style="min-width:160px;">
+                <select id="tableSelect" class="form-input" style="padding:10px 12px;font-size:0.85rem;">
+                    <option value="">Select Table...</option>
+                </select>
+            </div>
+        </div>
+
+        <!-- Search -->
+        <div class="menu-search">
+            <i class="fas fa-search"></i>
+            <input type="text" id="menuSearch" placeholder="Search menu items..." oninput="searchMenu(this.value)">
+        </div>
+
+        <!-- Category Tabs -->
+        <div class="category-tabs" id="categoryTabs">
+            <div class="category-tab active" data-id="all" onclick="filterCategory('all', this)">All Items</div>
+        </div>
+
+        <!-- Menu Items Grid -->
+        <div class="menu-items-grid" id="menuItemsGrid">
+            <div class="loading-spinner"><div class="spinner"></div></div>
+        </div>
+    </div>
+
+    <!-- RIGHT: Cart / Order Panel -->
+    <div class="menu-right">
+        <div class="cart-panel">
+            <div class="cart-header">
+                <h3><i class="fas fa-receipt"></i> Current Order</h3>
+                <span id="cartItemCount" style="font-size:0.8rem;opacity:0.8;">0 items</span>
+            </div>
+
+            <!-- Customer details (optional) -->
+            <div class="cart-customer">
+                <div class="form-group" style="margin-bottom:10px;">
+                    <label for="customerName" style="font-size:0.8rem;font-weight:800;">Customer Name</label>
+                    <input type="text" id="customerName" class="form-input" placeholder="Enter customer name" autocomplete="off" style="padding:10px 12px;font-size:0.9rem;">
+                </div>
+                <div class="form-group" style="margin-bottom:12px;">
+                    <label for="customerPhone" style="font-size:0.8rem;font-weight:800;">Phone No</label>
+                    <input type="tel" id="customerPhone" class="form-input" placeholder="03xx xxxxxxx" inputmode="tel" autocomplete="off" style="padding:10px 12px;font-size:0.9rem;">
+                    <div style="font-size:0.7rem;color:var(--text-secondary);margin-top:4px;">
+                        Optional. Enable “Save Customer” if you want this saved in POS customer list.
+                    </div>
+                </div>
+
+                <div class="form-group" style="margin-bottom:12px;">
+                    <label for="customerAddress" style="font-size:0.8rem;font-weight:800;">Address</label>
+                    <input type="text" id="customerAddress" class="form-input" placeholder="Enter customer address (optional)" autocomplete="off" style="padding:10px 12px;font-size:0.9rem;">
+                    <div style="font-size:0.7rem;color:var(--text-secondary);margin-top:4px;">
+                        If “Save Customer” is enabled, this address will be saved to the customer record too.
+                    </div>
+                </div>
+
+                <div class="form-group" style="margin-bottom:0;">
+                    <label style="font-size:0.8rem;font-weight:800;">
+                        <input type="checkbox" id="saveCustomer" style="transform:scale(1.1);margin-right:8px;">
+                        Save Customer (add/update in POS)
+                    </label>
+                    <div style="font-size:0.7rem;color:var(--text-secondary);margin-top:4px;">
+                        If unchecked, the order will still be created and customer info will be shown on the order, but no customer record will be created.
+                    </div>
+                </div>
+            </div>
+            
+            <div class="cart-items" id="cartItems">
+                <div class="empty-state">
+                    <i class="fas fa-shopping-cart"></i>
+                    <p>Tap items to add to order</p>
+                </div>
+            </div>
+
+            <div class="cart-footer">
+                <div class="cart-totals">
+                    <div class="cart-total-row">
+                        <span>Subtotal</span>
+                        <span id="cartSubtotal">Rs.0</span>
+                    </div>
+                    <div class="cart-total-row">
+                        <span>Discount</span>
+                        <span id="cartDiscount">Rs.0</span>
+                    </div>
+                    <div class="cart-total-row grand-total">
+                        <span>Total</span>
+                        <span id="cartTotal">Rs.0</span>
+                    </div>
+                </div>
+                
+                <div style="display:flex;gap:8px;">
+                    <button class="btn btn-outline" style="flex:1;" onclick="clearCart()">
+                        <i class="fas fa-trash"></i> Clear
+                    </button>
+                    <button class="btn btn-primary btn-lg" style="flex:2;" onclick="placeOrder()" id="placeOrderBtn" disabled>
+                        <i class="fas fa-paper-plane"></i> Place Order
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Size Selection Modal -->
+<div class="modal-overlay" id="sizeModal">
+    <div class="modal-content" style="max-width:400px;">
+        <div class="modal-header">
+            <h3 id="sizeModalTitle">Select Size</h3>
+            <button class="modal-close" onclick="closeModal('sizeModal')">&times;</button>
+        </div>
+        <div class="modal-body">
+            <div class="size-options" id="sizeOptions"></div>
+            <div class="form-group" style="margin-top:12px;">
+                <label>Special Instructions</label>
+                <input type="text" id="itemInstructions" class="form-input" placeholder="e.g., No onions, extra cheese...">
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Discount Modal -->
+<div class="modal-overlay" id="discountModal">
+    <div class="modal-content" style="max-width:350px;">
+        <div class="modal-header">
+            <h3>Apply Discount</h3>
+            <button class="modal-close" onclick="closeModal('discountModal')">&times;</button>
+        </div>
+        <div class="modal-body">
+            <div class="form-group">
+                <label>Discount Percentage (%)</label>
+                <input type="number" id="discountInput" class="form-input" value="0" min="0" max="100" step="1">
+            </div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px;">
+                <button class="btn btn-outline" style="flex:1;" onclick="document.getElementById('discountInput').value=5">5%</button>
+                <button class="btn btn-outline" style="flex:1;" onclick="document.getElementById('discountInput').value=10">10%</button>
+                <button class="btn btn-outline" style="flex:1;" onclick="document.getElementById('discountInput').value=15">15%</button>
+                <button class="btn btn-outline" style="flex:1;" onclick="document.getElementById('discountInput').value=20">20%</button>
+            </div>
+        </div>
+        <div class="modal-footer">
+            <button class="btn btn-outline" onclick="closeModal('discountModal')">Cancel</button>
+            <button class="btn btn-primary" onclick="applyDiscount()">Apply</button>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+    // ─── STATE ────────────────────────────────
+    let cart = [];
+    let menuItems = [];
+    let categories = [];
+    let currentCategory = 'all';
+    let orderType = 'dine_in';
+    let selectedTableId = {{ table_id or 'null' }};
+    let discountPercentage = 0;
+
+    // ─── INITIALIZATION ───────────────────────
+    async function init() {
+        await loadCategories();
+        await loadMenuItems();
+        await loadTables();
+        
+        // Pre-select table if provided
+        if (selectedTableId) {
+            document.getElementById('tableSelect').value = selectedTableId;
+        }
+    }
+
+    async function loadCategories() {
+        const data = await apiGet('/menu/categories');
+        categories = data.categories;
+        
+        const tabs = document.getElementById('categoryTabs');
+        tabs.innerHTML = `
+            <div class="category-tab active" data-id="all" onclick="filterCategory('all', this)">
+                <i class="fas fa-th"></i> All
+            </div>
+            ${categories.map(cat => `
+                <div class="category-tab" data-id="${cat.id}" onclick="filterCategory(${cat.id}, this)">
+                    ${cat.name}
+                </div>
+            `).join('')}
+        `;
+    }
+
+    async function loadMenuItems() {
+        const url = currentCategory === 'all' ? '/menu/items' : `/menu/items?category_id=${currentCategory}`;
+        const data = await apiGet(url);
+        menuItems = data.items;
+        renderMenuGrid();
+    }
+
+    async function loadTables() {
+        const data = await apiGet('/tables');
+        const select = document.getElementById('tableSelect');
+        select.innerHTML = '<option value="">Select Table...</option>';
+        
+        data.tables.forEach(table => {
+            const opt = document.createElement('option');
+            opt.value = table.id;
+            opt.textContent = `${table.table_number} (${table.capacity} seats) - ${table.status}`;
+            if (table.status !== 'available' && table.status !== 'reserved') {
+                opt.disabled = true;
+                opt.textContent += ' [Busy]';
+            }
+            if (table.id === selectedTableId) opt.selected = true;
+            select.appendChild(opt);
+        });
+    }
+
+    // ─── MENU RENDERING ──────────────────────
+    function renderMenuGrid() {
+        const grid = document.getElementById('menuItemsGrid');
+        
+        if (menuItems.length === 0) {
+            grid.innerHTML = '<div class="empty-state" style="grid-column:1/-1;"><i class="fas fa-utensils"></i><p>No items found</p></div>';
+            return;
+        }
+        
+        grid.innerHTML = menuItems.map(item => {
+            const priceDisplay = item.sizes && item.sizes.length > 0
+                ? `From ${formatCurrency(Math.min(...item.sizes.map(s => s.base_price)))}`
+                : formatCurrency(item.base_price);
+            
+            return `
+                <div class="menu-item-card" onclick="addItemToCart(${JSON.stringify(item).replace(/"/g, '&quot;')})">
+                    <div class="menu-item-name">${item.name}</div>
+                    <div class="menu-item-category">${item.category_name}</div>
+                    <div class="menu-item-price">${priceDisplay}</div>
+                </div>
+            `;
+        }).join('');
+    }
+
+    function filterCategory(catId, btn) {
+        currentCategory = catId;
+        document.querySelectorAll('.category-tab').forEach(t => t.classList.remove('active'));
+        if (btn) btn.classList.add('active');
+        loadMenuItems();
+    }
+
+    function searchMenu(query) {
+        if (!query.trim()) {
+            renderMenuGrid();
+            return;
+        }
+        const q = query.toLowerCase();
+        const filtered = menuItems.filter(item => 
+            item.name.toLowerCase().includes(q) || 
+            (item.code && item.code.toLowerCase().includes(q)) ||
+            (item.description && item.description.toLowerCase().includes(q))
+        );
+        
+        const grid = document.getElementById('menuItemsGrid');
+        if (filtered.length === 0) {
+            grid.innerHTML = '<div class="empty-state" style="grid-column:1/-1;"><i class="fas fa-search"></i><p>No items match your search</p></div>';
+            return;
+        }
+        
+        grid.innerHTML = filtered.map(item => {
+            const priceDisplay = item.sizes && item.sizes.length > 0
+                ? `From ${formatCurrency(Math.min(...item.sizes.map(s => s.base_price)))}`
+                : formatCurrency(item.base_price);
+            return `
+                <div class="menu-item-card" onclick="addItemToCart(${JSON.stringify(item).replace(/"/g, '&quot;')})">
+                    <div class="menu-item-name">${item.name}</div>
+                    <div class="menu-item-category">${item.category_name}</div>
+                    <div class="menu-item-price">${priceDisplay}</div>
+                </div>
+            `;
+        }).join('');
+    }
+
+    // ─── CART MANAGEMENT ─────────────────────
+    function addItemToCart(item) {
+        if (item.sizes && item.sizes.length > 0) {
+            showSizeModal(item);
+        } else {
+            // No sizes - add directly with base price
+            const cartItem = {
+                menu_item_id: item.id,
+                name: item.name,
+                size: 'Regular',
+                unit_price: item.base_price,
+                quantity: 1,
+                custom_instructions: ''
+            };
+            
+            // Check if already in cart
+            const existing = cart.find(c => c.menu_item_id === item.id && c.size === 'Regular');
+            if (existing) {
+                existing.quantity++;
+            } else {
+                cart.push(cartItem);
+            }
+            
+            updateCartUI();
+            showToast(`${item.name} added!`, 'success');
+        }
+    }
+
+    function showSizeModal(item) {
+        document.getElementById('sizeModalTitle').textContent = item.name;
+        document.getElementById('itemInstructions').value = '';
+        
+        const options = document.getElementById('sizeOptions');
+        options.innerHTML = item.sizes
+            .filter(s => s.is_available)
+            .map(size => `
+                <div class="size-option" onclick="selectSize(${item.id}, '${item.name}', '${size.size_name}', ${size.base_price}, this)">
+                    <span class="size-name">${size.size_name}${size.size_description ? ' - ' + size.size_description : ''}</span>
+                    <span class="size-price">${formatCurrency(size.base_price)}</span>
+                </div>
+            `).join('');
+        
+        document.getElementById('sizeModal').classList.add('active');
+    }
+
+    function selectSize(itemId, itemName, sizeName, price, el) {
+        const instructions = document.getElementById('itemInstructions').value;
+        
+        const cartItem = {
+            menu_item_id: itemId,
+            name: itemName,
+            size: sizeName,
+            unit_price: price,
+            quantity: 1,
+            custom_instructions: instructions
+        };
+        
+        // Check if already in cart with same size
+        const existing = cart.find(c => c.menu_item_id === itemId && c.size === sizeName);
+        if (existing) {
+            existing.quantity++;
+        } else {
+            cart.push(cartItem);
+        }
+        
+        closeModal('sizeModal');
+        updateCartUI();
+        showToast(`${itemName} (${sizeName}) added!`, 'success');
+    }
+
+    function updateQuantity(index, delta) {
+        cart[index].quantity += delta;
+        if (cart[index].quantity <= 0) {
+            cart.splice(index, 1);
+        }
+        updateCartUI();
+    }
+
+    function removeCartItem(index) {
+        cart.splice(index, 1);
+        updateCartUI();
+    }
+
+    function clearCart() {
+        if (cart.length === 0) return;
+        if (confirm('Clear all items from the order?')) {
+            cart = [];
+            discountPercentage = 0;
+            updateCartUI();
+        }
+    }
+
+    function updateCartUI() {
+        const container = document.getElementById('cartItems');
+        const countEl = document.getElementById('cartItemCount');
+        const subtotalEl = document.getElementById('cartSubtotal');
+        const discountEl = document.getElementById('cartDiscount');
+        const totalEl = document.getElementById('cartTotal');
+        const placeBtn = document.getElementById('placeOrderBtn');
+        
+        const totalItems = cart.reduce((sum, item) => sum + item.quantity, 0);
+        countEl.textContent = `${totalItems} item${totalItems !== 1 ? 's' : ''}`;
+        
+        if (cart.length === 0) {
+            container.innerHTML = `
+                <div class="empty-state">
+                    <i class="fas fa-shopping-cart"></i>
+                    <p>Tap items to add to order</p>
+                </div>`;
+            subtotalEl.textContent = 'Rs.0';
+            discountEl.textContent = 'Rs.0';
+            totalEl.textContent = 'Rs.0';
+            placeBtn.disabled = true;
+            return;
+        }
+        
+        placeBtn.disabled = false;
+        
+        container.innerHTML = cart.map((item, idx) => `
+            <div class="cart-item">
+                <div class="cart-item-info">
+                    <div class="cart-item-name">${item.name}</div>
+                    <div class="cart-item-size">${item.size} | ${formatCurrency(item.unit_price)}</div>
+                    ${item.custom_instructions ? `<div style="font-size:0.65rem;color:var(--warning);margin-top:2px;"><i class="fas fa-sticky-note"></i> ${item.custom_instructions}</div>` : ''}
+                </div>
+                <div class="cart-item-qty">
+                    <div class="qty-btn" onclick="updateQuantity(${idx}, -1)">−</div>
+                    <div class="qty-value">${item.quantity}</div>
+                    <div class="qty-btn" onclick="updateQuantity(${idx}, 1)">+</div>
+                </div>
+                <div class="cart-item-price">${formatCurrency(item.unit_price * item.quantity)}</div>
+                <div class="cart-item-remove" onclick="removeCartItem(${idx})"><i class="fas fa-times"></i></div>
+            </div>
+        `).join('');
+        
+        // Calculate totals
+        const subtotal = cart.reduce((sum, item) => sum + (item.unit_price * item.quantity), 0);
+        const discount = subtotal * (discountPercentage / 100);
+        const total = subtotal - discount;
+        
+        subtotalEl.textContent = formatCurrency(subtotal);
+        discountEl.innerHTML = `
+            <span onclick="document.getElementById('discountModal').classList.add('active')" style="cursor:pointer;text-decoration:underline;">
+                ${discountPercentage > 0 ? `−${formatCurrency(discount)} (${discountPercentage}%)` : 'Rs.0 (tap to add)'}
+            </span>`;
+        totalEl.textContent = formatCurrency(total);
+    }
+
+    function applyDiscount() {
+        discountPercentage = parseFloat(document.getElementById('discountInput').value) || 0;
+        if (discountPercentage < 0) discountPercentage = 0;
+        if (discountPercentage > 100) discountPercentage = 100;
+        closeModal('discountModal');
+        updateCartUI();
+        showToast(`Discount ${discountPercentage}% applied`);
+    }
+
+    // ─── ORDER PLACEMENT ─────────────────────
+    function setOrderType(type, btn) {
+        orderType = type;
+        document.querySelectorAll('.order-type-btn').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        
+        const tableSelector = document.getElementById('tableSelector');
+        if (type === 'dine_in') {
+            tableSelector.style.display = 'block';
+        } else {
+            tableSelector.style.display = 'none';
+        }
+    }
+
+    async function placeOrder() {
+        if (cart.length === 0) {
+            showToast('Add items to the order first', 'error');
+            return;
+        }
+
+        const customerName = (document.getElementById('customerName')?.value || '').trim();
+        const customerPhone = (document.getElementById('customerPhone')?.value || '').trim();
+        const customerAddress = (document.getElementById('customerAddress')?.value || '').trim();
+        const saveCustomer = !!document.getElementById('saveCustomer')?.checked;
+
+        if (saveCustomer) {
+            if (!customerName) {
+                showToast('Please enter customer name to save customer', 'error');
+                try { document.getElementById('customerName').focus(); } catch (e) {}
+                return;
+            }
+            if (!customerPhone) {
+                showToast('Please enter customer phone no to save customer', 'error');
+                try { document.getElementById('customerPhone').focus(); } catch (e) {}
+                return;
+            }
+        }
+        
+        const tableId = orderType === 'dine_in' ? (document.getElementById('tableSelect').value || null) : null;
+        
+        if (orderType === 'dine_in' && !tableId) {
+            showToast('Please select a table for dine-in order', 'error');
+            return;
+        }
+        
+        const placeBtn = document.getElementById('placeOrderBtn');
+        placeBtn.disabled = true;
+        placeBtn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Placing...';
+        
+        try {
+            const result = await apiPost('/orders', {
+                table_id: tableId ? parseInt(tableId) : null,
+                order_type: orderType,
+                customer_name: customerName,
+                customer_phone: customerPhone,
+                customer_address: customerAddress,
+                save_customer: saveCustomer,
+                items: cart.map(item => ({
+                    menu_item_id: item.menu_item_id,
+                    size: item.size,
+                    quantity: item.quantity,
+                    unit_price: item.unit_price,
+                    custom_instructions: item.custom_instructions
+                })),
+                discount_percentage: discountPercentage,
+                waiter_name: '{{ waiter_name }}'
+            });
+            
+            if (result.success) {
+                showToast(result.message, 'success');
+                
+                // Clear cart and redirect to order detail
+                cart = [];
+                discountPercentage = 0;
+                updateCartUI();
+                
+                setTimeout(() => {
+                    window.location.href = `/order/${result.order.id}`;
+                }, 800);
+            } else {
+                showToast('Error placing order: ' + (result.error || 'Unknown error'), 'error');
+                placeBtn.disabled = false;
+                placeBtn.innerHTML = '<i class="fas fa-paper-plane"></i> Place Order';
+            }
+        } catch (error) {
+            showToast('Network error. Please try again.', 'error');
+            placeBtn.disabled = false;
+            placeBtn.innerHTML = '<i class="fas fa-paper-plane"></i> Place Order';
+        }
+    }
+
+    function closeModal(id) {
+        document.getElementById(id).classList.remove('active');
+    }
+
+    // Initialize
+    init();
+</script>
+{% endblock %}
+

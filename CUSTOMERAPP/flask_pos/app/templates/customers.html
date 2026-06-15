@@ -1,0 +1,153 @@
+﻿{% extends "base.html" %}
+{% block title %}Accounts - RMS(OT){% endblock %}
+{% block page_title %}Accounts{% endblock %}
+{% block content %}
+<div class="mgmt-page">
+  <p class="mgmt-lead">Customers and credit accounts (same database as desktop POS).</p>
+  <div class="mgmt-toolbar">
+    <input type="search" id="custQ" class="mgmt-input" placeholder="Search name, phone, email…">
+    <button type="button" class="btn btn-primary" id="custSearch">Search</button>
+    <button type="button" class="btn btn-primary" id="custAdd">+ Add customer</button>
+  </div>
+  <p class="mgmt-status" id="custStatus"></p>
+  <div class="table-wrapper mgmt-table-wrap">
+    <table class="data-table mgmt-table">
+      <thead>
+        <tr>
+          <th>Name</th><th>Phone</th><th>Category</th><th>Credit limit</th><th>Current credit</th><th></th>
+        </tr>
+      </thead>
+      <tbody id="custBody"></tbody>
+    </table>
+  </div>
+  <div class="mgmt-pag">
+    <button type="button" class="btn btn-secondary" id="custPrev">Previous</button>
+    <span id="custPage">Page 1</span>
+    <button type="button" class="btn btn-secondary" id="custNext">Next</button>
+  </div>
+</div>
+
+<div id="custModalBg" class="mgmt-modal-bg" style="display:none;"></div>
+<div id="custModal" class="mgmt-modal" style="display:none;">
+  <div class="mgmt-modal-head"><span id="custModalTitle">Customer</span><button type="button" class="mgmt-modal-x" onclick="custClose()">&times;</button></div>
+  <div class="mgmt-modal-body">
+    <input type="hidden" id="custId">
+    <label>Name *</label><input id="custName" class="mgmt-input-wide">
+    <label>Contact person</label><input id="custContact" class="mgmt-input-wide">
+    <label>Phone</label><input id="custPhone" class="mgmt-input-wide">
+    <label>WhatsApp</label><input id="custWa" class="mgmt-input-wide">
+    <label>Email</label><input id="custEmail" class="mgmt-input-wide">
+    <label>Address</label><textarea id="custAddr" rows="2" class="mgmt-input-wide"></textarea>
+    <label>Category</label><input id="custCat" class="mgmt-input-wide" value="Customer">
+    <label>Credit limit</label><input type="number" step="0.01" id="custLimit" class="mgmt-input-wide" value="0">
+    <label>Current credit</label><input type="number" step="0.01" id="custCur" class="mgmt-input-wide" value="0">
+    <label>Opening balance</label><input type="number" step="0.01" id="custOpen" class="mgmt-input-wide" value="0">
+    <label>Notes</label><textarea id="custNotes" rows="2" class="mgmt-input-wide"></textarea>
+    <div class="mgmt-modal-actions">
+      <button type="button" class="btn btn-secondary" onclick="custClose()">Cancel</button>
+      <button type="button" class="btn btn-primary" id="custSave">Save</button>
+    </div>
+  </div>
+</div>
+{% endblock %}
+{% block scripts %}
+<script>
+let custPage = 1;
+const custPer = 25;
+function custClose(){ document.getElementById('custModalBg').style.display='none'; document.getElementById('custModal').style.display='none'; }
+async function custLoad(){
+  const q = document.getElementById('custQ').value.trim();
+  document.getElementById('custStatus').textContent = 'Loading…';
+  const u = new URL('/api/accounts/customers', location.origin);
+  u.searchParams.set('page', custPage);
+  u.searchParams.set('per_page', custPer);
+  if(q) u.searchParams.set('q', q);
+  const r = await fetch(u);
+  const d = await r.json();
+  if(!d.ok){ document.getElementById('custStatus').textContent = d.error||'Error'; return; }
+  document.getElementById('custBody').innerHTML = d.customers.map(c => `
+    <tr>
+      <td>${escapeHtml(c.name)}</td>
+      <td>${escapeHtml(c.phone||'')}</td>
+      <td>${escapeHtml(c.category||'')}</td>
+      <td>${(c.credit_limit||0).toFixed(2)}</td>
+      <td>${(c.current_credit||0).toFixed(2)}</td>
+      <td>
+        <button type="button" class="btn btn-sm btn-primary" onclick="custEdit(${c.id})">Edit</button>
+        <button type="button" class="btn btn-sm btn-secondary" onclick="custDel(${c.id})">Delete</button>
+      </td>
+    </tr>`).join('');
+  const pages = Math.max(1, Math.ceil((d.total||0)/custPer));
+  document.getElementById('custPage').textContent = `Page ${d.page} / ${pages} (${d.total} total)`;
+  document.getElementById('custPrev').disabled = d.page<=1;
+  document.getElementById('custNext').disabled = d.page>=pages;
+  document.getElementById('custStatus').textContent = '';
+}
+function escapeHtml(s){ const x=document.createElement('div'); x.textContent=s; return x.innerHTML; }
+async function custEdit(id){
+  const r = await fetch('/api/accounts/customers/'+id);
+  const d = await r.json();
+  if(!d.ok){ alert(d.error); return; }
+  const c = d.customer;
+  document.getElementById('custModalTitle').textContent = 'Edit customer';
+  document.getElementById('custId').value = c.id;
+  document.getElementById('custName').value = c.name||'';
+  document.getElementById('custContact').value = c.contact_person||'';
+  document.getElementById('custPhone').value = c.phone||'';
+  document.getElementById('custWa').value = c.whatsapp_number||'';
+  document.getElementById('custEmail').value = c.email||'';
+  document.getElementById('custAddr').value = c.address||'';
+  document.getElementById('custCat').value = c.category||'Customer';
+  document.getElementById('custLimit').value = c.credit_limit;
+  document.getElementById('custCur').value = c.current_credit;
+  document.getElementById('custOpen').value = c.opening_balance;
+  document.getElementById('custNotes').value = c.notes||'';
+  document.getElementById('custModalBg').style.display='block';
+  document.getElementById('custModal').style.display='block';
+}
+document.getElementById('custAdd').onclick = ()=>{
+  document.getElementById('custModalTitle').textContent = 'New customer';
+  document.getElementById('custId').value = '';
+  ['custName','custContact','custPhone','custWa','custEmail','custAddr','custNotes'].forEach(id=>document.getElementById(id).value='');
+  document.getElementById('custCat').value = 'Customer';
+  document.getElementById('custLimit').value = 0;
+  document.getElementById('custCur').value = 0;
+  document.getElementById('custOpen').value = 0;
+  document.getElementById('custModalBg').style.display='block';
+  document.getElementById('custModal').style.display='block';
+};
+document.getElementById('custSave').onclick = async ()=>{
+  const id = document.getElementById('custId').value;
+  const body = {
+    name: document.getElementById('custName').value.trim(),
+    contact_person: document.getElementById('custContact').value,
+    phone: document.getElementById('custPhone').value,
+    whatsapp_number: document.getElementById('custWa').value,
+    email: document.getElementById('custEmail').value,
+    address: document.getElementById('custAddr').value,
+    category: document.getElementById('custCat').value,
+    credit_limit: parseFloat(document.getElementById('custLimit').value)||0,
+    current_credit: parseFloat(document.getElementById('custCur').value)||0,
+    opening_balance: parseFloat(document.getElementById('custOpen').value)||0,
+    notes: document.getElementById('custNotes').value,
+  };
+  if(!body.name){ alert('Name required'); return; }
+  const url = id ? '/api/accounts/customers/'+id : '/api/accounts/customers';
+  const r = await fetch(url, { method: id?'PUT':'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(body)});
+  const d = await r.json();
+  if(!d.ok){ alert(d.error); return; }
+  custClose(); custLoad();
+};
+async function custDel(id){ if(!confirm('Delete this customer?')) return;
+  const r = await fetch('/api/accounts/customers/'+id, { method:'DELETE' });
+  const d = await r.json();
+  if(!d.ok){ alert(d.error); return; }
+  custLoad();
+}
+document.getElementById('custSearch').onclick = ()=>{ custPage=1; custLoad(); };
+document.getElementById('custQ').addEventListener('keydown', e=>{ if(e.key==='Enter'){ custPage=1; custLoad(); }});
+document.getElementById('custPrev').onclick = ()=>{ if(custPage>1){ custPage--; custLoad(); }};
+document.getElementById('custNext').onclick = ()=>{ custPage++; custLoad(); };
+document.addEventListener('DOMContentLoaded', custLoad);
+</script>
+{% endblock %}

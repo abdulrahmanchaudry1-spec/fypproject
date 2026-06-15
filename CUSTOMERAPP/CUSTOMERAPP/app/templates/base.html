@@ -1,0 +1,464 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="theme-color" content="#0056b3">
+    <meta name="description" content="RMS(OT) restaurant customer ordering app">
+    <link rel="manifest" href="/static/manifest.json">
+    <!-- Favicon -->
+    <link rel="icon" href="{{ url_for('main.favicon') }}" sizes="any">
+    <link rel="icon" type="image/png" sizes="32x32" href="{{ url_for('main.logo_png') }}">
+    <link rel="icon" type="image/png" sizes="16x16" href="{{ url_for('main.logo_png') }}">
+    <link rel="shortcut icon" href="{{ url_for('main.logo_png') }}">
+    <link rel="apple-touch-icon" href="{{ url_for('main.icon_192') }}">
+    <title>{{ company_name }} App</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">
+
+    <style>
+        :root {
+            --primary: #0056b3;
+        }
+
+        body {
+            background-color: #f8f9fa;
+            font-family: 'Segoe UI', sans-serif;
+            padding-bottom: 90px;
+            /* Space for bottom nav */
+        }
+
+        /* --- FIXED MODERN HEADER --- */
+        .modern-header {
+            background: linear-gradient(135deg, #0056b3 0%, #0088ff 100%);
+            padding: 20px 25px 60px 25px;
+            border-radius: 0 0 35px 35px;
+            color: white;
+            position: fixed;
+            /* Fixes header to top */
+            top: 0;
+            left: 0;
+            width: 100%;
+            z-index: 1050;
+            /* Ensures it stays above everything */
+            box-shadow: 0 5px 20px rgba(0, 86, 179, 0.2);
+        }
+
+        .header-content {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        .profile-btn {
+            width: 42px;
+            height: 42px;
+            background: rgba(255, 255, 255, 0.25);
+            backdrop-filter: blur(5px);
+            border-radius: 12px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            color: white;
+            border: 1px solid rgba(255, 255, 255, 0.3);
+            text-decoration: none;
+        }
+
+        /* Floating Search Bar */
+        .search-container {
+            position: absolute;
+            bottom: -25px;
+            left: 25px;
+            right: 25px;
+            z-index: 1060;
+        }
+
+        .search-box {
+            background: white;
+            border-radius: 15px;
+            padding: 12px 20px;
+            box-shadow: 0 8px 25px rgba(0, 0, 0, 0.1);
+            display: flex;
+            align-items: center;
+        }
+
+        .search-box input {
+            border: none;
+            outline: none;
+            width: 100%;
+            margin-left: 12px;
+            font-size: 0.95rem;
+            color: #444;
+        }
+
+        /* --- CONTENT SPACING --- */
+        /* Important: Adds space so content isn't hidden behind the fixed header */
+        .main-content {
+            margin-top: 170px;
+            padding: 0 15px;
+        }
+
+        /* Cards */
+        .card {
+            border: none;
+            border-radius: 20px;
+            overflow: hidden;
+            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.05);
+            transition: transform 0.2s, box-shadow 0.2s;
+            background: white;
+            height: 100%;
+        }
+
+        .menu-item-card .card {
+            display: flex;
+            flex-direction: column;
+        }
+
+        .card:hover {
+            transform: translateY(-3px);
+            box-shadow: 0 16px 40px rgba(0, 0, 0, 0.08);
+        }
+
+        .card:active {
+            transform: scale(0.98);
+        }
+
+        .card-img-top {
+            height: 180px;
+            object-fit: cover;
+            width: 100%;
+        }
+
+        .card-body {
+            padding: 1rem;
+            display: flex;
+            flex-direction: column;
+            gap: 0.75rem;
+            flex: 1;
+        }
+
+        .menu-item-card .card-body {
+            padding: 1rem;
+        }
+
+        .item-category-badge {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 0.25rem;
+            font-size: 0.72rem;
+            font-weight: 600;
+            color: #0056b3;
+            background: rgba(0, 86, 179, 0.1);
+            border-radius: 999px;
+            padding: 0.25rem 0.75rem;
+            margin-bottom: 0.6rem;
+        }
+
+        .menu-item-title {
+            font-size: 1rem;
+            line-height: 1.25;
+            margin-bottom: 0.25rem;
+        }
+
+        .menu-price {
+            color: var(--primary);
+            font-weight: 800;
+            font-size: 0.98rem;
+        }
+
+        .menu-card-footer {
+            margin-top: auto;
+            display: flex;
+            flex-wrap: wrap;
+            justify-content: space-between;
+            align-items: flex-end;
+            gap: 0.75rem;
+        }
+
+        .menu-card-footer .btn-add {
+            width: 38px;
+            height: 38px;
+            border-radius: 12px;
+            flex-shrink: 0;
+        }
+
+        .item-sizes {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(72px, 1fr));
+            gap: 0.35rem;
+            align-items: stretch;
+        }
+
+        .size-pill {
+            display: inline-flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            gap: 0.15rem;
+            width: 100%;
+            min-width: 0;
+            padding: 0.45rem 0.6rem;
+            border-radius: 14px;
+            background: rgba(0, 86, 179, 0.1);
+            color: #0056b3;
+            font-size: 0.72rem;
+            font-weight: 700;
+            margin: 0;
+            white-space: normal;
+            text-align: center;
+            box-shadow: inset 0 0 0 1px rgba(0, 86, 179, 0.12);
+            word-break: break-word;
+            cursor: pointer;
+            border: none;
+        }
+
+        .size-pill:hover {
+            background: rgba(0, 86, 179, 0.16);
+        }
+
+        .size-more-pill {
+            background: rgba(229, 57, 85, 0.08);
+            color: #b32c4a;
+            box-shadow: inset 0 0 0 1px rgba(229, 57, 85, 0.16);
+        }
+
+        .size-name,
+        .size-price {
+            display: block;
+            line-height: 1.1;
+            width: 100%;
+        }
+
+        .size-name {
+            font-size: 0.78rem;
+        }
+
+        .size-price {
+            font-size: 0.88rem;
+            color: #003580;
+        }
+
+        .menu-item-card .card-body {
+            padding: 1rem;
+            min-height: 240px;
+        }
+
+        .btn-add {
+            background: var(--primary);
+            color: white;
+            width: 32px;
+            height: 32px;
+            border-radius: 10px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            border: none;
+            box-shadow: 0 4px 10px rgba(0, 86, 179, 0.3);
+            cursor: pointer;
+        }
+
+        .btn-add:hover {
+            background-color: #004494;
+        }
+
+        /* Bottom Nav */
+        .bottom-nav {
+            position: fixed;
+            bottom: 0;
+            left: 0;
+            width: 100%;
+            background: white;
+            box-shadow: 0 -5px 20px rgba(0, 0, 0, 0.05);
+            display: flex;
+            justify-content: space-around;
+            padding: 15px 0;
+            z-index: 1050;
+            border-top-left-radius: 20px;
+            border-top-right-radius: 20px;
+        }
+
+        .nav-item {
+            text-align: center;
+            color: #b0b0b0;
+            font-size: 1.3rem;
+            text-decoration: none;
+        }
+
+        .nav-item.active {
+            color: var(--primary);
+        }
+    </style>
+</head>
+
+<body>
+
+    <div class="modern-header">
+        <div class="header-content">
+            <div>
+                <div style="display:flex; align-items:center; gap:5px; opacity:0.9; margin-bottom:2px;">
+                    <i class="fas fa-map-marker-alt" style="font-size:0.8rem;"></i>
+                    <small>Machiwal Near fruit Mandi</small>
+                </div>
+                <div style="display:flex; align-items:center; gap:10px;">
+                    <img src="{{ url_for('main.logo_png') }}" alt="{{ company_name }}" style="height: 40px; width: auto; margin:0;">
+                    <h4 style="font-weight: 800; margin:0; letter-spacing: -0.5px;">{{ user_title }}</h4>
+                </div>
+            </div>
+            <div>
+                <button id="installBtn" onclick="installApp()" class="btn btn-warning btn-sm me-2" style="font-weight: 600; box-shadow: 0 2px 4px rgba(0,0,0,0.1); display:none;">
+                    <i class="fas fa-download me-1"></i> Install App
+                </button>
+                <a href="#" class="profile-btn">
+                    <i class="fas fa-user"></i>
+                </a>
+            </div>
+        </div>
+
+        <div class="search-container">
+            <div class="search-box">
+                <i class="fas fa-search" style="color:#bbb;"></i>
+                <input type="text" id="searchInput" placeholder="What are you craving?">
+                <i class="fas fa-sliders-h" id="filterBtn" style="color:var(--primary); cursor: pointer;"></i>
+            </div>
+        </div>
+    </div>
+
+    <div class="main-content">
+        {% with messages = get_flashed_messages(with_categories=true) %}
+        {% if messages %}
+        {% for category, message in messages %}
+        <div class="alert alert-{{ category }} alert-dismissible fade show" role="alert" style="border-radius: 15px;">
+            {{ message }}
+            <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+        </div>
+        {% endfor %}
+        {% endif %}
+        {% endwith %}
+
+        {% block content %}{% endblock %}
+    </div>
+
+    <div class="bottom-nav">
+        <a href="{{ url_for('main.index') }}"
+            class="nav-item {{ 'active' if request.endpoint == 'main.index' else '' }}"><i class="fas fa-home"></i></a>
+        <a href="{{ url_for('main.favorites') }}"
+            class="nav-item {{ 'active' if request.endpoint == 'main.favorites' else '' }}"><i
+                class="fas fa-heart"></i></a>
+        <a href="{{ url_for('main.view_cart') }}"
+            class="nav-item {{ 'active' if request.endpoint == 'main.view_cart' else '' }} position-relative">
+            <i class="fas fa-shopping-bag"></i>
+            {% if cart_count and cart_count > 0 %}
+            <span class="position-absolute top-0 start-100 translate-middle badge rounded-pill bg-danger"
+                style="font-size:0.5rem; border:2px solid white;">
+                {{ cart_count }}
+            </span>
+            {% endif %}
+        </a>
+        <a href="{{ url_for('main.settings') }}"
+            class="nav-item {{ 'active' if request.endpoint == 'main.settings' else '' }}"><i
+                class="fas fa-cog"></i></a>
+    </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+    <script>
+        document.addEventListener('DOMContentLoaded', function () {
+            const searchInput = document.getElementById('searchInput');
+            if (searchInput) {
+                searchInput.addEventListener('keyup', function () {
+                    const value = this.value.toLowerCase();
+                    const items = document.querySelectorAll('.card');
+
+                    items.forEach(function (item) {
+                        const titleEl = item.querySelector('.card-title');
+                        // Ensure we are targeted a menu item card (has title)
+                        if (titleEl) {
+                            const text = titleEl.textContent.toLowerCase();
+                            // Find the parent column div to hide/show
+                            const col = item.closest('.col-6, .col-md-4, .col-lg-3');
+                            if (col) {
+                                if (text.indexOf(value) > -1) {
+                                    col.style.display = "";
+                                } else {
+                                    col.style.display = "none";
+                                }
+                            }
+                        }
+                    });
+                });
+            }
+        });
+    </script>
+
+    <!-- PWA Service Worker and Install Prompt -->
+    <script>
+        // Register service worker
+        if ('serviceWorker' in navigator) {
+            window.addEventListener('load', () => {
+                navigator.serviceWorker.register('/static/sw.js', { scope: '/' })
+                    .then(registration => {
+                        console.log('SW registered');
+                        if (navigator.serviceWorker.controller) {
+                            console.log('Page is controlled by SW');
+                        } else {
+                            console.log('Page is NOT controlled by SW');
+                        }
+                    })
+                    .catch(error => console.log('SW registration failed'));
+            });
+        }
+
+        // Install prompt (PWA)
+        let deferredPrompt = null;
+        const installBtn = document.getElementById('installBtn');
+
+        function isRunningAsInstalledPWA() {
+            // Android/desktop
+            if (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) return true;
+            // iOS Safari
+            // @ts-ignore
+            if (window.navigator && window.navigator.standalone) return true;
+            return false;
+        }
+
+        function hideInstallButton() {
+            if (installBtn) installBtn.style.display = 'none';
+        }
+
+        function showInstallButton() {
+            if (installBtn) installBtn.style.display = '';
+        }
+
+        // Hide install button when already installed / running in standalone
+        if (isRunningAsInstalledPWA()) {
+            hideInstallButton();
+        }
+
+        // Capture the install prompt event (Chrome/Edge/Android)
+        window.addEventListener('beforeinstallprompt', (e) => {
+            e.preventDefault();
+            deferredPrompt = e;
+            if (!isRunningAsInstalledPWA()) {
+                showInstallButton();
+            }
+        });
+
+        // After install, hide the button
+        window.addEventListener('appinstalled', () => {
+            deferredPrompt = null;
+            hideInstallButton();
+        });
+
+        function installApp() {
+            if (!deferredPrompt) return;
+            deferredPrompt.prompt();
+            deferredPrompt.userChoice.finally(() => {
+                deferredPrompt = null;
+                hideInstallButton();
+            });
+        }
+    </script>
+</body>
+
+</html>

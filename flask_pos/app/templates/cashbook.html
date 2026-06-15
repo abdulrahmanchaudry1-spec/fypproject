@@ -1,0 +1,276 @@
+﻿{% extends "base.html" %}
+{% block title %}CashBook - RMS(OT){% endblock %}
+{% block page_title %}CashBook{% endblock %}
+{% block content %}
+<div class="cashbook-page cashbook-desktop-parity">
+  <h1 class="cb-main-title">CASH BOOK</h1>
+
+  <div class="cashbook-actions">
+    <button type="button" class="btn-cb btn-cb-secondary" id="btnRefreshCashbook">🔄 Refresh</button>
+    <button type="button" class="btn-cb btn-cb-primary" id="btnOpenRegister">Open Register</button>
+    <button type="button" class="btn-cb btn-cb-danger" id="btnCloseRegister">Close Register</button>
+  </div>
+
+  <p class="cashbook-lead">Same session model and totals as POS Restaurant desktop (register sums, credit/bank/purchase lines, closing balance). Refresh recalculates all figures like the desktop <strong>Refresh</strong> button.</p>
+
+  <div class="cashbook-card cashbook-status-card">
+    <h3>Register status</h3>
+    <p id="registerStatusLine" class="cashbook-status-line">Loading…</p>
+  </div>
+
+  <div class="cashbook-card" id="cbDetailCard" style="display:none;">
+    <h3>Session summary</h3>
+    <p class="cashbook-hint">Read-only totals for the open register (mirrors desktop CashBook fields).</p>
+    <div class="cb-metrics-grid" id="cbMetricsGrid">
+      <div class="cb-pair">
+        <div class="cb-field"><span class="cb-label">Register ID:</span><span class="cb-val" id="cb_register_id">—</span></div>
+        <div class="cb-field"><span class="cb-label">Opening Date:</span><span class="cb-val" id="cb_opening_date">—</span></div>
+      </div>
+      <div class="cb-pair">
+        <div class="cb-field"><span class="cb-label">Opening Cash In Hand:</span><span class="cb-val" id="cb_opening_cash">—</span></div>
+        <div class="cb-field"><span class="cb-label">Expenses:</span><span class="cb-val" id="cb_expenses">—</span></div>
+      </div>
+      <div class="cb-pair">
+        <div class="cb-field"><span class="cb-label">Cash Sales:</span><span class="cb-val" id="cb_cash_sales">—</span></div>
+        <div class="cb-field"><span class="cb-label">Credit Sales:</span><span class="cb-val" id="cb_credit_sales">—</span></div>
+      </div>
+      <div class="cb-pair">
+        <div class="cb-field"><span class="cb-label">Bank Transfer Sales:</span><span class="cb-val" id="cb_bank_transfer_sales">—</span></div>
+        <div class="cb-field"><span class="cb-label">Total sales:</span><span class="cb-val" id="cb_total_sales">—</span></div>
+      </div>
+      <div class="cb-pair">
+        <div class="cb-field"><span class="cb-label">Return Sales:</span><span class="cb-val" id="cb_return_sales">—</span></div>
+        <div class="cb-field"><span class="cb-label">Salary Paid:</span><span class="cb-val" id="cb_salary_paid">—</span></div>
+      </div>
+      <div class="cb-pair">
+        <div class="cb-field"><span class="cb-label">Manually pay from banks:</span><span class="cb-val" id="cb_manually_pay_banks">—</span></div>
+        <div class="cb-field"><span class="cb-label">Manually add in banks:</span><span class="cb-val" id="cb_manually_add_banks">—</span></div>
+      </div>
+      <div class="cb-pair">
+        <div class="cb-field"><span class="cb-label">Credit receive from sale via bank:</span><span class="cb-val" id="cb_credit_receive_bank">—</span></div>
+        <div class="cb-field"><span class="cb-label">Credit add Manually:</span><span class="cb-val" id="cb_credit_add_manual">—</span></div>
+      </div>
+      <div class="cb-pair">
+        <div class="cb-field"><span class="cb-label">Banks Transfer Salary:</span><span class="cb-val" id="cb_banks_transfer_salary">—</span></div>
+        <div class="cb-field"><span class="cb-label">Banks Total amount:</span><span class="cb-val" id="cb_banks_total">—</span></div>
+      </div>
+      <div class="cb-pair">
+        <div class="cb-field"><span class="cb-label">Received via bank From Customer:</span><span class="cb-val" id="cb_recv_bank_customer">—</span></div>
+        <div class="cb-field"><span class="cb-label">Hard Cash Received From Customer:</span><span class="cb-val" id="cb_hard_cash_customer">—</span></div>
+      </div>
+      <div class="cb-pair">
+        <div class="cb-field"><span class="cb-label">Bank Transfer purchases:</span><span class="cb-val" id="cb_bank_transfer_purchases">—</span></div>
+        <div class="cb-field"><span class="cb-label">Hard Cash purchases:</span><span class="cb-val" id="cb_hard_cash_purchases">—</span></div>
+      </div>
+      <div class="cb-pair">
+        <div class="cb-field"><span class="cb-label">Total Purchase:</span><span class="cb-val" id="cb_total_purchase">—</span></div>
+        <div class="cb-field"><span class="cb-label">Credit Purchases:</span><span class="cb-val" id="cb_credit_purchases">—</span></div>
+      </div>
+      <div class="cb-pair cb-pair-full">
+        <div class="cb-field cb-field-emphasis"><span class="cb-label">Closing balance:</span><span class="cb-val" id="cb_closing_balance">—</span></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="cashbook-card" id="openFormCard">
+    <h3>Opening cash (when register is closed)</h3>
+    <p class="cashbook-hint">Defaults to the last session’s closing balance (same as desktop).</p>
+    <div class="cashbook-field-row">
+      <label for="openingCashInput">Cash in hand at open</label>
+      <input type="number" step="0.01" id="openingCashInput" class="cashbook-input" placeholder="0.00">
+    </div>
+  </div>
+
+  <div class="cashbook-card cashbook-close-summary" id="closeSummaryCard" style="display:none;">
+    <h3>Last close summary</h3>
+    <p id="closeSummaryText" class="cashbook-muted"></p>
+  </div>
+
+  <p class="cashbook-footnote" id="cashbookMsg" role="status"></p>
+</div>
+{% endblock %}
+{% block scripts %}
+<script>
+function rs(n) {
+  const x = Number(n);
+  if (x !== x) return 'Rs. 0.00';
+  return 'Rs. ' + x.toLocaleString('en-PK', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+}
+
+function applyRegisterStatusPayload(d) {
+  const line = document.getElementById('registerStatusLine');
+  const openForm = document.getElementById('openFormCard');
+  const detailCard = document.getElementById('cbDetailCard');
+  const btnOpen = document.getElementById('btnOpenRegister');
+  const btnClose = document.getElementById('btnCloseRegister');
+  const inp = document.getElementById('openingCashInput');
+
+  if (!d || d.open === undefined) {
+    if (line) line.textContent = 'Could not read register status.';
+    return;
+  }
+
+  if (d.open) {
+    if (line) line.textContent = 'Register is OPEN — totals below refresh from sales, expenses, bank and credit transactions.';
+    if (openForm) openForm.style.opacity = '0.65';
+    if (btnOpen) btnOpen.disabled = true;
+    if (btnClose) btnClose.disabled = false;
+    if (detailCard) detailCard.style.display = 'block';
+  } else {
+    if (line) line.textContent = 'Register is CLOSED. Open it to use register-required screens.';
+    if (detailCard) detailCard.style.display = 'none';
+    if (openForm) openForm.style.opacity = '1';
+    if (btnOpen) btnOpen.disabled = false;
+    if (btnClose) btnClose.disabled = true;
+    if (inp && typeof d.suggested_opening_cash === 'number') {
+      inp.value = Number(d.suggested_opening_cash).toFixed(2);
+    }
+  }
+
+  if (typeof window.refreshRegisterBadge === 'function') {
+    window.refreshRegisterBadge();
+  }
+}
+
+function fillCashbookDetail(detail) {
+  if (!detail) return;
+  const m = {
+    cb_register_id: detail.register_id,
+    cb_opening_date: detail.opening_date || '—',
+    cb_opening_cash: rs(detail.opening_cash),
+    cb_expenses: rs(detail.expenses),
+    cb_cash_sales: rs(detail.cash_sales),
+    cb_credit_sales: rs(detail.credit_sales),
+    cb_bank_transfer_sales: rs(detail.bank_transfer_sales),
+    cb_total_sales: rs(detail.total_sales),
+    cb_return_sales: rs(detail.return_sales),
+    cb_salary_paid: rs(detail.salary_paid),
+    cb_manually_pay_banks: rs(detail.manually_pay_from_banks),
+    cb_manually_add_banks: rs(detail.manually_add_in_banks),
+    cb_credit_receive_bank: rs(detail.credit_receive_sale_via_bank),
+    cb_credit_add_manual: rs(detail.credit_add_manually),
+    cb_banks_transfer_salary: rs(detail.banks_transfer_salary),
+    cb_banks_total: rs(detail.banks_total_amount),
+    cb_recv_bank_customer: rs(detail.received_via_bank_from_customer),
+    cb_hard_cash_customer: rs(detail.hard_cash_received_from_customer),
+    cb_bank_transfer_purchases: rs(detail.bank_transfer_purchases),
+    cb_hard_cash_purchases: rs(detail.hard_cash_purchases),
+    cb_total_purchase: rs(detail.total_purchase),
+    cb_credit_purchases: rs(detail.credit_purchases),
+    cb_closing_balance: rs(detail.closing_balance)
+  };
+  Object.keys(m).forEach(function(id) {
+    const el = document.getElementById(id);
+    if (el) el.textContent = m[id];
+  });
+}
+
+function loadCashbookStatus() {
+  const msg = document.getElementById('cashbookMsg');
+  if (msg) msg.textContent = '';
+  return fetch('/api/register-status')
+    .then(function(r) { return r.json(); })
+    .then(function(d) {
+      applyRegisterStatusPayload(d);
+      if (d.open) {
+        return loadRegisterDetail();
+      }
+      return null;
+    })
+    .catch(function() {
+      document.getElementById('registerStatusLine').textContent = 'Error loading status.';
+    });
+}
+
+function loadRegisterDetail() {
+  return fetch('/api/register/detail')
+    .then(function(r) { return r.json(); })
+    .then(function(d) {
+      if (!d.ok) {
+        document.getElementById('cashbookMsg').textContent = d.error || 'Could not load CashBook detail.';
+        return;
+      }
+      if (d.detail) fillCashbookDetail(d.detail);
+    })
+    .catch(function() {
+      document.getElementById('cashbookMsg').textContent = 'Error loading register detail.';
+    });
+}
+
+document.addEventListener('DOMContentLoaded', function() {
+  loadCashbookStatus();
+
+  document.getElementById('btnRefreshCashbook').addEventListener('click', function() {
+    const msg = document.getElementById('cashbookMsg');
+    if (msg) msg.textContent = 'Refreshing…';
+    loadCashbookStatus().then(function() {
+      if (msg) msg.textContent = 'Refreshed.';
+      setTimeout(function() { if (msg && msg.textContent === 'Refreshed.') msg.textContent = ''; }, 2500);
+    });
+  });
+
+  document.getElementById('btnOpenRegister').addEventListener('click', function() {
+    const inp = document.getElementById('openingCashInput');
+    let v = parseFloat((inp && inp.value) ? inp.value : '0');
+    if (isNaN(v)) v = 0;
+    const msg = document.getElementById('cashbookMsg');
+    if (msg) msg.textContent = 'Opening register…';
+    fetch('/api/register/open', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ opening_cash: v })
+    })
+      .then(function(r) { return r.json(); })
+      .then(function(d) {
+        if (!d.ok) {
+          if (msg) msg.textContent = d.error || 'Failed to open.';
+          alert(d.error || 'Failed to open register.');
+          return;
+        }
+        if (msg) msg.textContent = 'Register opened successfully.';
+        loadCashbookStatus();
+      })
+      .catch(function(e) {
+        if (msg) msg.textContent = e.message || 'Error';
+        alert(e.message || 'Error');
+      });
+  });
+
+  document.getElementById('btnCloseRegister').addEventListener('click', function() {
+    if (!confirm('Close the register for this session? Figures are recalculated the same way as POS Restaurant before closing.')) {
+      return;
+    }
+    const msg = document.getElementById('cashbookMsg');
+    const summaryCard = document.getElementById('closeSummaryCard');
+    const summaryText = document.getElementById('closeSummaryText');
+    if (msg) msg.textContent = 'Closing register…';
+    fetch('/api/register/close', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' })
+      .then(function(r) { return r.json(); })
+      .then(function(d) {
+        if (!d.ok) {
+          if (msg) msg.textContent = d.error || 'Failed to close.';
+          alert(d.error || 'Failed to close register.');
+          return;
+        }
+        if (msg) msg.textContent = 'Register closed.';
+        var det = d.detail || {};
+        if (summaryCard && summaryText) {
+          summaryCard.style.display = 'block';
+          summaryText.innerHTML =
+            '<strong>Closing balance:</strong> ' + rs(det.closing_balance) +
+            '<br><strong>Total sales:</strong> ' + rs(det.total_sales) +
+            ' &nbsp;·&nbsp; <strong>Cash sales (received):</strong> ' + rs(det.cash_sales) +
+            ' &nbsp;·&nbsp; <strong>Credit sales:</strong> ' + rs(det.credit_sales) +
+            '<br><strong>Total purchase:</strong> ' + rs(det.total_purchase) +
+            ' &nbsp;·&nbsp; <strong>Expenses:</strong> ' + rs(det.expenses);
+        }
+        loadCashbookStatus();
+      })
+      .catch(function(e) {
+        if (msg) msg.textContent = e.message || 'Error';
+        alert(e.message || 'Error');
+      });
+  });
+});
+</script>
+{% endblock %}

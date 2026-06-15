@@ -1,0 +1,156 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <meta name="theme-color" content="#1B2A4A">
+    <title>RMS(OT) Waiter — Login</title>
+    <link rel="manifest" href="/manifest.webmanifest">
+    <link rel="icon" href="{{ url_for('waiter.favicon') }}" sizes="any">
+    <link rel="icon" type="image/png" sizes="192x192" href="{{ url_for('waiter.waiter_icons', name='icon-192.png') }}">
+    <link rel="apple-touch-icon" sizes="192x192" href="{{ url_for('waiter.waiter_icons', name='icon-192.png') }}">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/waiter.css') }}">
+</head>
+<body>
+    <div class="login-container">
+        <div class="login-card">
+            <div class="login-logo">
+                <img src="{{ url_for('waiter.brand_logo') }}" alt="RMS(OT)">
+            </div>
+            <h1>RMS(OT) Waiter</h1>
+            <p class="subtitle">Login with POS username & password</p>
+
+            {% with messages = get_flashed_messages(with_categories=true) %}
+            {% if messages %}
+            {% for category, message in messages %}
+            <div style="background:#FEE2E2;color:#991B1B;padding:10px;border-radius:8px;margin-bottom:16px;font-size:0.85rem;">
+                <i class="fas fa-exclamation-circle"></i> {{ message }}
+            </div>
+            {% endfor %}
+            {% endif %}
+            {% endwith %}
+
+            <div id="loginError" style="display:none;background:#FEE2E2;color:#991B1B;padding:10px;border-radius:8px;margin-bottom:16px;font-size:0.85rem;">
+                <i class="fas fa-exclamation-circle"></i> <span id="loginErrorText"></span>
+            </div>
+
+            <form id="loginForm">
+                <div class="form-group">
+                    <label><i class="fas fa-user"></i> Username</label>
+                    <input type="text" name="username" class="form-input" placeholder="POS username" required autofocus>
+                </div>
+                <div class="form-group">
+                    <label><i class="fas fa-lock"></i> Password</label>
+                    <input type="password" name="password" class="form-input" placeholder="POS password" required>
+                </div>
+                <button id="loginBtn" type="submit" class="btn btn-primary btn-block btn-lg" style="margin-top:10px;">
+                    <i class="fas fa-sign-in-alt"></i> Login
+                </button>
+            </form>
+
+            <p style="margin-top:24px;font-size:0.75rem;color:#9CA3AF;">
+                <i class="fas fa-wifi"></i> Connected via Local Network
+            </p>
+
+            <button id="installAppBtn" type="button" class="btn btn-outline btn-block" style="margin-top:10px;">
+                <i class="fas fa-download"></i> Install App
+            </button>
+        </div>
+    </div>
+
+    <script>
+        // ─── PWA: Service Worker ──────────────────────
+        if ('serviceWorker' in navigator) {
+            window.addEventListener('load', () => {
+                navigator.serviceWorker.register('/sw.js').catch(() => {});
+            });
+        }
+
+        // ─── PWA: Install Prompt (Android/Chrome) ────────────────────────────
+        let deferredPwaPrompt = null;
+        const isIos = /iphone|ipad|ipod/i.test(navigator.userAgent || '');
+        const isStandalone = (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) || (navigator.standalone === true);
+
+        window.addEventListener('beforeinstallprompt', (e) => {
+            e.preventDefault();
+            deferredPwaPrompt = e;
+            const btn = document.getElementById('installAppBtn');
+            if (btn) btn.style.display = 'inline-flex';
+        });
+        window.addEventListener('appinstalled', () => {
+            deferredPwaPrompt = null;
+            const btn = document.getElementById('installAppBtn');
+            if (btn) btn.style.display = 'none';
+        });
+        document.getElementById('installAppBtn').addEventListener('click', async () => {
+            if (isStandalone) {
+                alert('App is already installed.');
+                return;
+            }
+            if (isIos) {
+                alert('iPhone/iPad: Safari → Share → Add to Home Screen (this is the install).');
+                return;
+            }
+            if (!window.isSecureContext) {
+                alert('Install requires secure HTTPS. Your connection is not secure/trusted.');
+                return;
+            }
+            if (!deferredPwaPrompt) {
+                alert('Install not available yet. Use the app a bit, or ensure HTTPS is trusted.');
+                return;
+            }
+            deferredPwaPrompt.prompt();
+            try { await deferredPwaPrompt.userChoice; } catch (e) {}
+            deferredPwaPrompt = null;
+            const btn = document.getElementById('installAppBtn');
+            if (btn) btn.style.display = 'none';
+        });
+
+        async function apiPost(endpoint, data) {
+            const res = await fetch(`/api${endpoint}`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(data)
+            });
+            return res.json();
+        }
+
+        function showError(msg) {
+            const box = document.getElementById('loginError');
+            const txt = document.getElementById('loginErrorText');
+            txt.textContent = msg || 'Login failed';
+            box.style.display = 'block';
+        }
+
+        document.getElementById('loginForm').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            document.getElementById('loginError').style.display = 'none';
+
+            const btn = document.getElementById('loginBtn');
+            btn.disabled = true;
+            const old = btn.innerHTML;
+            btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Logging in...';
+
+            try {
+                const fd = new FormData(e.target);
+                const username = (fd.get('username') || '').toString().trim();
+                const password = (fd.get('password') || '').toString().trim();
+                const result = await apiPost('/auth/login', { username, password });
+
+                if (result && result.success) {
+                    window.location.href = '/dashboard';
+                } else {
+                    showError((result && result.error) ? result.error : 'Invalid login');
+                }
+            } catch (err) {
+                showError('Network error. Please try again.');
+            } finally {
+                btn.disabled = false;
+                btn.innerHTML = old;
+            }
+        });
+    </script>
+</body>
+</html>
+

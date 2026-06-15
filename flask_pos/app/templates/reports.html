@@ -1,0 +1,61 @@
+﻿{% extends "base.html" %}
+{% block title %}Reports - RMS(OT){% endblock %}
+{% block page_title %}Reports{% endblock %}
+{% block content %}
+<div class="mgmt-page">
+  <p class="mgmt-lead">Financial summary for a date range (traditional sales, fast food, purchases, expenses).</p>
+  <div class="mgmt-toolbar mgmt-toolbar-wrap">
+    <label class="mgmt-inline-label">From <input type="date" id="repStart" class="mgmt-input-date"></label>
+    <label class="mgmt-inline-label">To <input type="date" id="repEnd" class="mgmt-input-date"></label>
+    <button type="button" class="btn btn-primary" id="repLoad">Load report</button>
+  </div>
+  <p class="mgmt-status" id="repStatus"></p>
+  <div id="repGrid" class="rep-grid" style="display:none;">
+    <div class="rep-card"><h3>Traditional sales</h3><p class="rep-val" id="repTrad">—</p></div>
+    <div class="rep-card"><h3>Fast food sales</h3><p class="rep-val" id="repFf">—</p></div>
+    <div class="rep-card"><h3>Sales returns</h3><p class="rep-val" id="repRet">—</p></div>
+    <div class="rep-card"><h3>Purchases</h3><p class="rep-val" id="repPur">—</p></div>
+    <div class="rep-card"><h3>Expenses</h3><p class="rep-val" id="repExp">—</p></div>
+    <div class="rep-card rep-card-wide"><h3>Net (sales − purchases − expenses)</h3><p class="rep-val" id="repNet">—</p></div>
+    <div class="rep-card rep-card-wide"><h3>Counts</h3>
+      <ul class="rep-list" id="repCounts"></ul>
+    </div>
+  </div>
+</div>
+{% endblock %}
+{% block scripts %}
+<script>
+function fmt(n){ return (n==null||isNaN(n))?'—':Number(n).toLocaleString(undefined,{minimumFractionDigits:2,maximumFractionDigits:2}); }
+function setDefaultDates(){
+  const t = new Date();
+  const y = t.getFullYear(), m = String(t.getMonth()+1).padStart(2,'0'), d = String(t.getDate()).padStart(2,'0');
+  document.getElementById('repEnd').value = y+'-'+m+'-'+d;
+  document.getElementById('repStart').value = y+'-'+m+'-01';
+}
+document.getElementById('repLoad').onclick = async ()=>{
+  const start = document.getElementById('repStart').value;
+  const end = document.getElementById('repEnd').value;
+  if(!start||!end){ alert('Select start and end dates'); return; }
+  document.getElementById('repStatus').textContent = 'Loading…';
+  const r = await fetch('/api/reports/summary?start='+encodeURIComponent(start)+'&end='+encodeURIComponent(end));
+  const d = await r.json();
+  if(!d.ok){ document.getElementById('repStatus').textContent = d.error||'Error'; return; }
+  document.getElementById('repTrad').textContent = fmt(d.sales_traditional);
+  document.getElementById('repFf').textContent = fmt(d.sales_fast_food);
+  document.getElementById('repRet').textContent = fmt(d.sales_returns_total);
+  document.getElementById('repPur').textContent = fmt(d.purchases_total);
+  document.getElementById('repExp').textContent = fmt(d.expenses_total);
+  document.getElementById('repNet').textContent = fmt(d.net_estimate);
+  const c = d.counts||{};
+  document.getElementById('repCounts').innerHTML = [
+    ['Customers', c.customers],
+    ['Products', c.products],
+    ['Sale records', c.sale_records],
+    ['Fast food orders', c.fast_food_orders],
+  ].map(([k,v])=>'<li><strong>'+k+':</strong> '+(v!=null?v:'—')+'</li>').join('');
+  document.getElementById('repGrid').style.display = 'grid';
+  document.getElementById('repStatus').textContent = '';
+};
+document.addEventListener('DOMContentLoaded', setDefaultDates);
+</script>
+{% endblock %}

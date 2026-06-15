@@ -1,0 +1,40 @@
+# Python
+__pycache__/
+*.py[cod]
+*.pyo
+*.pyd
+.Python
+*.egg-info/
+.eggs/
+dist/
+build/
+*.spec.bak
+
+# Virtual environments
+venv/
+.venv/
+env/
+
+# Local databases and runtime data
+instance/
+*.db
+*.sqlite
+*.sqlite3
+
+# Logs and debug output
+*.log
+api_debug.log
+
+# Archives and temp files
+*.zip
+tmp_*.py
+
+# IDE / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# PyInstaller
+*.manifest
+*.spec.bak

@@ -1,0 +1,125 @@
+﻿{% extends "base.html" %}
+{% block title %}Employees - RMS(OT){% endblock %}
+{% block page_title %}Employees{% endblock %}
+{% block content %}
+<div class="mgmt-page">
+  <p class="mgmt-lead">Staff records (same <code>employees</code> table as desktop).</p>
+  <div class="mgmt-toolbar">
+    <button type="button" class="btn btn-primary" id="empAdd">+ Add employee</button>
+    <button type="button" class="btn btn-secondary" id="empRefresh">Refresh</button>
+  </div>
+  <p class="mgmt-status" id="empStatus"></p>
+  <div class="table-wrapper mgmt-table-wrap">
+    <table class="data-table mgmt-table">
+      <thead><tr><th>Name</th><th>Phone</th><th>Email</th><th>Role</th><th>Salary</th><th>Hire date</th><th></th></tr></thead>
+      <tbody id="empBody"></tbody>
+    </table>
+  </div>
+</div>
+
+<div id="empModalBg" class="mgmt-modal-bg" style="display:none;"></div>
+<div id="empModal" class="mgmt-modal" style="display:none;">
+  <div class="mgmt-modal-head"><span id="empModalTitle">Employee</span><button type="button" class="mgmt-modal-x" onclick="empClose()">&times;</button></div>
+  <div class="mgmt-modal-body">
+    <input type="hidden" id="empId">
+    <label>First name *</label><input id="empFn" class="mgmt-input-wide">
+    <label>Last name</label><input id="empLn" class="mgmt-input-wide">
+    <label>Phone</label><input id="empPhone" class="mgmt-input-wide">
+    <label>Email</label><input id="empEmail" class="mgmt-input-wide">
+    <label>Role</label>
+    <select id="empRole" class="mgmt-input-wide">
+      <option value="admin">admin</option>
+      <option value="salesperson">salesperson</option>
+      <option value="accountant" selected>accountant</option>
+    </select>
+    <label>Salary</label><input type="number" step="0.01" id="empSal" class="mgmt-input-wide">
+    <label>Hire date</label><input type="date" id="empHire" class="mgmt-input-wide">
+    <div class="mgmt-modal-actions">
+      <button type="button" class="btn btn-secondary" onclick="empClose()">Cancel</button>
+      <button type="button" class="btn btn-primary" id="empSave">Save</button>
+    </div>
+  </div>
+</div>
+{% endblock %}
+{% block scripts %}
+<script>
+function empClose(){ document.getElementById('empModalBg').style.display='none'; document.getElementById('empModal').style.display='none'; }
+function escapeHtml(s){ const x=document.createElement('div'); x.textContent=s; return x.innerHTML; }
+async function empLoad(){
+  document.getElementById('empStatus').textContent = 'Loading…';
+  const r = await fetch('/api/employees');
+  const d = await r.json();
+  if(!d.ok){ document.getElementById('empStatus').textContent = d.error||'Error'; return; }
+  document.getElementById('empBody').innerHTML = d.employees.map(e => `
+    <tr>
+      <td>${escapeHtml((e.first_name||'')+' '+(e.last_name||''))}</td>
+      <td>${escapeHtml(e.phone||'')}</td>
+      <td>${escapeHtml(e.email||'')}</td>
+      <td>${escapeHtml(e.role||'')}</td>
+      <td>${e.salary!=null?Number(e.salary).toFixed(2):''}</td>
+      <td>${e.hire_date||''}</td>
+      <td>
+        <button type="button" class="btn btn-sm btn-primary" onclick="empEdit(${e.id})">Edit</button>
+        <button type="button" class="btn btn-sm btn-secondary" onclick="empDel(${e.id})">Delete</button>
+      </td>
+    </tr>`).join('');
+  document.getElementById('empStatus').textContent = '';
+}
+async function empEdit(id){
+  const r = await fetch('/api/employees');
+  const d = await r.json();
+  const e = d.employees.find(x=>x.id===id);
+  if(!e){ alert('Not found'); return; }
+  document.getElementById('empModalTitle').textContent = 'Edit employee';
+  document.getElementById('empId').value = e.id;
+  document.getElementById('empFn').value = e.first_name||'';
+  document.getElementById('empLn').value = e.last_name||'';
+  document.getElementById('empPhone').value = e.phone||'';
+  document.getElementById('empEmail').value = e.email||'';
+  document.getElementById('empRole').value = (e.role==='admin'||e.role==='salesperson'||e.role==='accountant') ? e.role : 'accountant';
+  document.getElementById('empSal').value = e.salary!=null?e.salary:'';
+  document.getElementById('empHire').value = e.hire_date||'';
+  document.getElementById('empModalBg').style.display='block';
+  document.getElementById('empModal').style.display='block';
+}
+document.getElementById('empAdd').onclick = ()=>{
+  document.getElementById('empModalTitle').textContent = 'New employee';
+  document.getElementById('empId').value='';
+  document.getElementById('empFn').value=''; document.getElementById('empLn').value='';
+  document.getElementById('empPhone').value=''; document.getElementById('empEmail').value='';
+  document.getElementById('empRole').value='accountant';
+  document.getElementById('empSal').value='';
+  document.getElementById('empHire').value='';
+  document.getElementById('empModalBg').style.display='block';
+  document.getElementById('empModal').style.display='block';
+};
+document.getElementById('empSave').onclick = async ()=>{
+  const id = document.getElementById('empId').value;
+  const phone = document.getElementById('empPhone').value.trim();
+  if(!phone){ alert('Phone is required'); return; }
+  const body = {
+    first_name: document.getElementById('empFn').value.trim(),
+    last_name: document.getElementById('empLn').value.trim(),
+    phone,
+    email: document.getElementById('empEmail').value.trim(),
+    role: document.getElementById('empRole').value,
+    salary: document.getElementById('empSal').value ? parseFloat(document.getElementById('empSal').value) : null,
+    hire_date: document.getElementById('empHire').value || null,
+  };
+  const url = id ? '/api/employees/'+id : '/api/employees';
+  const method = id ? 'PUT' : 'POST';
+  const r = await fetch(url, { method, headers:{'Content-Type':'application/json'}, body: JSON.stringify(body)});
+  const d = await r.json();
+  if(!d.ok){ alert(d.error); return; }
+  empClose(); empLoad();
+};
+async function empDel(id){ if(!confirm('Delete this employee?')) return;
+  const r = await fetch('/api/employees/'+id, { method:'DELETE' });
+  const d = await r.json();
+  if(!d.ok){ alert(d.error); return; }
+  empLoad();
+}
+document.getElementById('empRefresh').onclick = empLoad;
+document.addEventListener('DOMContentLoaded', empLoad);
+</script>
+{% endblock %}

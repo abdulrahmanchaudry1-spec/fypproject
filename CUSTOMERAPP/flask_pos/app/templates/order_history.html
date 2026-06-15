@@ -1,0 +1,220 @@
+﻿{% extends "base.html" %}
+{% block title %}Order History & Management - RMS(OT){% endblock %}
+{% block page_title %}Order History & Management{% endblock %}
+{% block content %}
+<div class="oh-page">
+  <h2 class="oh-title">📋 Order History & Management</h2>
+
+  <div class="oh-group">
+    <h3 class="oh-group-title">🖨️ Printer Information</h3>
+    <p class="oh-muted">All receipts print to default printer (75mm thermal)</p>
+    <label class="oh-inline"><input type="checkbox" id="ohKitchen" checked> Print Kitchen Receipt</label>
+  </div>
+
+  <div class="oh-toolbar">
+    <label>Status:
+      <select id="ohStatus">
+        <option value="All">All</option>
+        <option value="pending">pending</option>
+        <option value="preparing">preparing</option>
+        <option value="ready">ready</option>
+        <option value="completed">completed</option>
+        <option value="cancelled">cancelled</option>
+      </select>
+    </label>
+    <label>Payment:
+      <select id="ohPayment">
+        <option value="All">All</option>
+        <option value="pending">pending</option>
+        <option value="paid">paid</option>
+        <option value="cancelled">cancelled</option>
+      </select>
+    </label>
+    <label>Date:
+      <select id="ohDate">
+        <option value="Today" selected>Today</option>
+        <option value="Yesterday">Yesterday</option>
+        <option value="This Week">This Week</option>
+        <option value="This Month">This Month</option>
+        <option value="All">All</option>
+      </select>
+    </label>
+    <button type="button" class="btn btn-primary" id="ohRefresh">🔄 Refresh</button>
+  </div>
+
+  <div class="oh-pagination">
+    <button type="button" class="btn btn-secondary" id="ohPrev">◀ Previous</button>
+    <span id="ohPageLbl">Page 1 of 1</span>
+    <button type="button" class="btn btn-secondary" id="ohNext">Next ▶</button>
+    <span class="oh-total" id="ohTotal">Total Orders: 0</span>
+  </div>
+
+  <div class="table-wrapper oh-table-wrap">
+    <table class="data-table oh-table">
+      <thead>
+        <tr>
+          <th>Order #</th>
+          <th>Date/Time</th>
+          <th>Customer</th>
+          <th>Items</th>
+          <th>Status</th>
+          <th>Payment</th>
+          <th>Discount</th>
+          <th>Total</th>
+          <th>Actions</th>
+          <th>Receipt</th>
+        </tr>
+      </thead>
+      <tbody id="ohBody"></tbody>
+    </table>
+  </div>
+
+  <button type="button" class="oh-close-btn" onclick="window.close()">❌ Close</button>
+  <p class="oh-note">If Close does nothing, use your browser tab close — this page was opened in a new tab.</p>
+</div>
+
+<div id="ohModalBg" class="mgmt-modal-bg" style="display:none;"></div>
+<div id="ohModal" class="mgmt-modal oh-view-modal" style="display:none;">
+  <div class="mgmt-modal-head"><span id="ohModalTitle">Order</span><button type="button" class="mgmt-modal-x" onclick="ohCloseModal()">&times;</button></div>
+  <div class="mgmt-modal-body" id="ohModalBody"></div>
+</div>
+{% endblock %}
+{% block scripts %}
+<script>
+const ohState = { page: 1, perPage: 50, totalPages: 1 };
+
+function escapeHtml(s) {
+  const d = document.createElement('div');
+  d.textContent = s == null ? '' : String(s);
+  return d.innerHTML;
+}
+
+function ohCloseModal() {
+  document.getElementById('ohModalBg').style.display = 'none';
+  document.getElementById('ohModal').style.display = 'none';
+}
+
+try {
+  const k = localStorage.getItem('oh_print_kitchen');
+  if (k !== null) document.getElementById('ohKitchen').checked = k === '1';
+} catch (e) {}
+document.getElementById('ohKitchen').addEventListener('change', function() {
+  try { localStorage.setItem('oh_print_kitchen', this.checked ? '1' : '0'); } catch (e) {}
+});
+
+async function ohLoad() {
+  const u = new URL('/api/order-history', window.location.origin);
+  u.searchParams.set('status', document.getElementById('ohStatus').value);
+  u.searchParams.set('payment', document.getElementById('ohPayment').value);
+  u.searchParams.set('date', document.getElementById('ohDate').value);
+  u.searchParams.set('page', ohState.page);
+  u.searchParams.set('per_page', ohState.perPage);
+  const r = await fetch(u);
+  const data = await r.json();
+  if (!data.ok) { alert(data.error || 'Error'); return; }
+  ohState.totalPages = data.total_pages || 1;
+  document.getElementById('ohPageLbl').textContent = 'Page ' + data.page + ' of ' + ohState.totalPages;
+  document.getElementById('ohTotal').textContent = 'Total Orders: ' + (data.total || 0);
+  document.getElementById('ohPrev').disabled = data.page <= 1;
+  document.getElementById('ohNext').disabled = data.page >= ohState.totalPages;
+  document.getElementById('ohBody').innerHTML = (data.orders || []).map(o => `
+    <tr>
+      <td>${escapeHtml(o.order_number_display || '')}</td>
+      <td>${escapeHtml(o.created_at_short || '')}</td>
+      <td>${escapeHtml(o.customer || '')}</td>
+      <td class="oh-cell-items">${escapeHtml(o.items || '')}</td>
+      <td><span class="oh-badge">${escapeHtml(o.order_status_title || '')}</span></td>
+      <td>${escapeHtml(o.payment_status_title || '')}</td>
+      <td>Rs. ${(o.discount||0).toFixed(2)}</td>
+      <td>Rs. ${(o.total_amount||0).toFixed(2)}</td>
+      <td>
+        <div class="oh-actions-group">
+          <button type="button" class="btn btn-sm btn-primary" data-act="view" data-id="${o.id}">View</button>
+          <a class="btn btn-sm btn-secondary" href="/orders?loadOrder=${o.id}" target="_blank" rel="noopener noreferrer" title="Opens Fast Food Orders in a new tab">POS</a>
+          ${(o.payment_status||'').toLowerCase() !== 'paid' && (o.order_status||'') !== 'cancelled'
+            ? `<button type="button" class="btn btn-sm btn-secondary" data-act="cancel" data-id="${o.id}">Cancel</button>` : ''}
+          ${(function() {
+            const status = (o.order_status||'').toLowerCase();
+            if (status === 'cancelled' || status === 'delivered') return '';
+            const nextStates = [];
+            if (status === 'pending') nextStates.push('preparing', 'ready', 'completed', 'delivered');
+            else if (status === 'preparing') nextStates.push('ready', 'completed', 'delivered');
+            else if (status === 'ready') nextStates.push('completed', 'delivered');
+            else if (status === 'completed') nextStates.push('delivered');
+            return nextStates.map(st => `<button type="button" class="btn btn-sm btn-info" data-act="status" data-id="${o.id}" data-status="${st}">${st.replace('_', ' ').replace(/^(.)/, m => m.toUpperCase())}</button>`).join('');
+          })()}
+        </div>
+      </td>
+      <td><button type="button" class="btn btn-sm btn-secondary" data-act="receipt" data-id="${o.id}">Print</button></td>
+    </tr>`).join('');
+}
+
+document.getElementById('ohBody').addEventListener('click', async (e) => {
+  const btn = e.target.closest('button[data-act]');
+  if (!btn) return;
+  const id = parseInt(btn.dataset.id, 10);
+  const act = btn.dataset.act;
+  if (act === 'view') {
+    const r = await fetch('/api/fast-food/orders/' + id);
+    const data = await r.json();
+    if (!data.ok || !data.order) { alert(data.error || 'Not found'); return; }
+    const o = data.order;
+    const lines = (o.items || []).map(i => '<tr><td>' + escapeHtml(i.name||'') + '</td><td>' + escapeHtml(i.size||'') + '</td><td>' + i.quantity + '</td><td>Rs.' + (i.unit_price||0).toFixed(2) + '</td><td>Rs.' + (i.total_price||0).toFixed(2) + '</td></tr>').join('');
+    document.getElementById('ohModalTitle').textContent = 'Order #' + (o.order_number || '');
+    document.getElementById('ohModalBody').innerHTML = '<p><strong>Status</strong> ' + escapeHtml(o.order_status||'') + ' · <strong>Payment</strong> ' + escapeHtml(o.payment_status||'') + '</p>' +
+      '<p>Total: Rs. ' + (o.total_amount||0).toFixed(2) + '</p>' +
+      '<table class="data-table"><thead><tr><th>Item</th><th>Size</th><th>Qty</th><th>Unit</th><th>Line</th></tr></thead><tbody>' + lines + '</tbody></table>' +
+      '<p><button type="button" class="btn btn-primary" onclick="window.print()">Print</button></p>';
+    document.getElementById('ohModalBg').style.display = 'block';
+    document.getElementById('ohModal').style.display = 'block';
+  }
+  if (act === 'cancel') {
+    if (!confirm('Cancel this order?')) return;
+    const r = await fetch('/api/order-history/' + id + '/cancel', { method: 'POST' });
+    const data = await r.json();
+    if (!data.ok) { alert(data.error || 'Failed'); return; }
+    ohLoad();
+    return;
+  }
+  if (act === 'status') {
+    const newStatus = btn.dataset.status;
+    if (!newStatus) return;
+    if (!confirm('Change order status to ' + newStatus + '?')) return;
+    const r = await fetch('/api/fast-food/orders/' + id + '/status', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ order_status: newStatus })
+    });
+    const data = await r.json();
+    if (!data.ok) { alert(data.error || 'Failed to update status'); return; }
+    ohLoad();
+    return;
+  }
+  if (act === 'receipt') {
+    const r = await fetch('/api/fast-food/orders/' + id);
+    const data = await r.json();
+    if (!data.ok || !data.order) { alert(data.error || 'Not found'); return; }
+    const o = data.order;
+    const w = window.open('', '_blank');
+    if (!w) { alert('Allow popups to print receipt'); return; }
+    const lines = (o.items || []).map(i => '<tr><td>' + escapeHtml(i.name||'') + '</td><td>' + i.quantity + '</td><td>Rs.' + (i.total_price||0).toFixed(2) + '</td></tr>').join('');
+    const kitchen = document.getElementById('ohKitchen').checked;
+    w.document.write('<html><head><title>Receipt ' + (o.order_number||'') + '</title><style>body{font-family:sans-serif;padding:16px;max-width:400px;} table{width:100%;border-collapse:collapse;} th,td{border:1px solid #ccc;padding:4px;font-size:12px;}</style></head><body>');
+    w.document.write('<h2>Order #' + (o.order_number||'') + '</h2><p>' + (kitchen ? '<strong>KITCHEN COPY</strong><br>' : '') + '</p>');
+    w.document.write('<p>' + escapeHtml(o.order_status||'') + ' · ' + escapeHtml(o.payment_status||'') + '</p>');
+    w.document.write('<table><thead><tr><th>Item</th><th>Qty</th><th>Total</th></tr></thead><tbody>' + lines + '</tbody></table>');
+    w.document.write('<p><strong>Total Rs. ' + (o.total_amount||0).toFixed(2) + '</strong></p>');
+    w.document.write('<scr' + 'ipt>window.onload=function(){window.print();}</scr' + 'ipt></body></html>');
+    w.document.close();
+  }
+});
+
+document.getElementById('ohRefresh').addEventListener('click', () => { ohState.page = 1; ohLoad(); });
+['ohStatus','ohPayment','ohDate'].forEach(id => {
+  document.getElementById(id).addEventListener('change', () => { ohState.page = 1; ohLoad(); });
+});
+document.getElementById('ohPrev').addEventListener('click', () => { if (ohState.page > 1) { ohState.page--; ohLoad(); } });
+document.getElementById('ohNext').addEventListener('click', () => { if (ohState.page < ohState.totalPages) { ohState.page++; ohLoad(); } });
+document.addEventListener('DOMContentLoaded', ohLoad);
+</script>
+{% endblock %}

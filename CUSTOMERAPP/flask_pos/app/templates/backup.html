@@ -1,0 +1,113 @@
+﻿{% extends "base.html" %}
+{% block title %}Backup settings - RMS(OT){% endblock %}
+{% block page_title %}Backup settings{% endblock %}
+{% block content %}
+<div class="exp-page mgmt-page backup-page">
+  <p class="exp-lead">Configure backup folder and options, and run a manual SQL dump when the app uses MySQL (same fields as the desktop backup screen; email backup and restore-from-file are not available in the web UI).</p>
+
+  <div class="exp-form-card">
+    <h3 class="exp-section-title">Manual backup</h3>
+    <div class="exp-form-actions">
+      <button type="button" class="btn btn-primary" id="bkRun">Generate backup now</button>
+    </div>
+    <p class="mgmt-status" id="bkRunStatus"></p>
+  </div>
+
+  <div class="exp-form-card">
+    <h3 class="exp-section-title">Automatic backup</h3>
+    <label class="company-check-row"><input type="checkbox" id="bkAuto"> Enable daily automatic backup</label>
+    <div class="exp-form-grid" style="grid-template-columns: minmax(120px, auto) 1fr; align-items: center; margin-top: 12px;">
+      <label for="bkTime">Daily backup time</label>
+      <input type="time" id="bkTime" class="exp-input" step="60">
+      <label for="bkDir">Backup directory</label>
+      <input type="text" id="bkDir" class="exp-input" placeholder="Full path to folder for .sql files">
+    </div>
+    <p class="exp-lead" style="margin-top:10px; font-size: 0.9rem;">Daily scheduling is stored for parity with desktop; the web server does not run a background scheduler unless you configure one separately.</p>
+  </div>
+
+  <div class="exp-form-card">
+    <h3 class="exp-section-title">Other options</h3>
+    <label class="company-check-row"><input type="checkbox" id="bkInstant"> Enable instant backup on critical events</label>
+    <label class="company-check-row"><input type="checkbox" id="bkClose"> Backup on application close</label>
+    <p class="exp-lead" style="margin-top:8px; font-size:0.9rem;">These flags are saved to the database like the desktop app.</p>
+  </div>
+
+  <div class="exp-form-actions">
+    <button type="button" class="btn btn-primary" id="bkSave">Save settings</button>
+  </div>
+  <p class="mgmt-status" id="bkStatus"></p>
+  <p class="exp-lead" id="bkLast">Last backup: —</p>
+</div>
+{% endblock %}
+{% block scripts %}
+<script>
+function bkTimeFromStr(s) {
+  if (!s || typeof s !== 'string') return '02:00';
+  const p = s.trim().slice(0, 5);
+  return /^\d{2}:\d{2}$/.test(p) ? p : '02:00';
+}
+
+async function bkLoad() {
+  document.getElementById('bkStatus').textContent = 'Loading…';
+  const r = await fetch('/api/backup-settings');
+  const data = await r.json();
+  if (!data.ok) {
+    document.getElementById('bkStatus').textContent = data.error || 'Failed to load';
+    return;
+  }
+  const s = data.settings || {};
+  document.getElementById('bkAuto').checked = !!s.auto_backup_enabled;
+  document.getElementById('bkTime').value = bkTimeFromStr(s.daily_backup_time);
+  document.getElementById('bkDir').value = s.backup_directory || '';
+  document.getElementById('bkInstant').checked = !!s.instant_backup_enabled;
+  document.getElementById('bkClose').checked = !!s.backup_on_close;
+  document.getElementById('bkLast').textContent = s.last_backup_date
+    ? 'Last backup: ' + s.last_backup_date
+    : 'Last backup: (none yet)';
+  document.getElementById('bkStatus').textContent = '';
+}
+
+document.getElementById('bkSave').onclick = async () => {
+  const body = {
+    auto_backup_enabled: document.getElementById('bkAuto').checked,
+    daily_backup_time: document.getElementById('bkTime').value || '02:00',
+    backup_directory: document.getElementById('bkDir').value.trim(),
+    instant_backup_enabled: document.getElementById('bkInstant').checked,
+    backup_on_close: document.getElementById('bkClose').checked,
+  };
+  document.getElementById('bkStatus').textContent = 'Saving…';
+  const r = await fetch('/api/backup-settings', {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+  const data = await r.json();
+  if (!data.ok) {
+    document.getElementById('bkStatus').textContent = data.error || 'Save failed';
+    return;
+  }
+  const s = data.settings || {};
+  document.getElementById('bkLast').textContent = s.last_backup_date
+    ? 'Last backup: ' + s.last_backup_date
+    : 'Last backup: (none yet)';
+  document.getElementById('bkStatus').textContent = 'Settings saved.';
+};
+
+document.getElementById('bkRun').onclick = async () => {
+  document.getElementById('bkRunStatus').textContent = 'Running mysqldump…';
+  const r = await fetch('/api/backup-settings/run-backup', { method: 'POST' });
+  const data = await r.json();
+  if (!data.ok) {
+    document.getElementById('bkRunStatus').textContent = data.error || 'Backup failed';
+    return;
+  }
+  document.getElementById('bkRunStatus').textContent = 'Backup created: ' + (data.path || '');
+  const s = data.settings || {};
+  document.getElementById('bkLast').textContent = s.last_backup_date
+    ? 'Last backup: ' + s.last_backup_date
+    : 'Last backup: (none yet)';
+};
+
+bkLoad();
+</script>
+{% endblock %}

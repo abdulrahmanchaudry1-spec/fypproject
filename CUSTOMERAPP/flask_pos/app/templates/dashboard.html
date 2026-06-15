@@ -1,0 +1,263 @@
+﻿{% extends "base.html" %}
+{% block title %}Dashboard - RMS(OT){% endblock %}
+{% block page_title %}Dashboard{% endblock %}
+{% block content %}
+<div class="dashboard dash-classic">
+    <header class="dash-hero">
+        <div class="dash-hero-inner">
+            <div class="dash-hero-text">
+                <p class="dash-eyebrow">Overview</p>
+                <h2 class="dash-welcome">Business snapshot</h2>
+                <p class="dash-sub">Sales, purchases, and key activity for the period you select — laid out in a clear, traditional summary.</p>
+            </div>
+            <div class="dash-controls">
+                <div class="dash-control-group">
+                    <label class="dash-label" for="timeframe">Reporting period</label>
+                    <select id="timeframe" class="dash-select" aria-label="Reporting period">
+                        <option value="0">Today</option>
+                        <option value="2">Last 2 days</option>
+                        <option value="3">Last 3 days</option>
+                        <option value="4">Last 4 days</option>
+                        <option value="7" selected>Last 7 days</option>
+                        <option value="month">This month</option>
+                        <option value="3m">Last 3 months</option>
+                        <option value="6m">Last 6 months</option>
+                        <option value="year">This year</option>
+                    </select>
+                </div>
+                <button type="button" class="btn dash-btn-refresh" id="dashRefresh" title="Reload figures">Refresh</button>
+            </div>
+        </div>
+    </header>
+
+    <p class="dash-loading" id="dashLoading" aria-live="polite"></p>
+
+    <div class="dash-kpi-grid">
+        <article class="dash-kpi dash-kpi--sales">
+            <div class="dash-kpi-icon" aria-hidden="true">📈</div>
+            <div class="dash-kpi-body">
+                <span class="dash-kpi-title">Total sales</span>
+                <span class="dash-kpi-value" id="totalSales">Rs. 0.00</span>
+                <span class="dash-kpi-note">Revenue in period</span>
+            </div>
+        </article>
+        <article class="dash-kpi dash-kpi--purchase">
+            <div class="dash-kpi-icon" aria-hidden="true">🛒</div>
+            <div class="dash-kpi-body">
+                <span class="dash-kpi-title">Total purchases</span>
+                <span class="dash-kpi-value" id="totalPurchases">Rs. 0.00</span>
+                <span class="dash-kpi-note">Stock incoming</span>
+            </div>
+        </article>
+        <article class="dash-kpi dash-kpi--products">
+            <div class="dash-kpi-icon" aria-hidden="true">📦</div>
+            <div class="dash-kpi-body">
+                <span class="dash-kpi-title">Products in system</span>
+                <span class="dash-kpi-value" id="totalProducts">0</span>
+                <span class="dash-kpi-note">Retail SKUs + fast food menu items</span>
+            </div>
+        </article>
+        <article class="dash-kpi dash-kpi--discount">
+            <div class="dash-kpi-icon" aria-hidden="true">🏷️</div>
+            <div class="dash-kpi-body">
+                <span class="dash-kpi-title">Discount given</span>
+                <span class="dash-kpi-value" id="totalDiscounts">Rs. 0.00</span>
+                <span class="dash-kpi-note">Promotions &amp; adjustments</span>
+            </div>
+        </article>
+    </div>
+
+    <section class="dash-panel dash-panel--chart">
+        <div class="dash-panel-head">
+            <div>
+                <h3 class="dash-panel-title">Sales over time</h3>
+                <p class="dash-panel-desc">Daily totals: retail sales plus fast food (same period as above)</p>
+            </div>
+        </div>
+        <div class="dash-chart-shell">
+            <div class="dash-chart-wrap">
+                <canvas id="salesChart" aria-label="Sales chart"></canvas>
+            </div>
+            <div id="chartEmpty" class="dash-chart-empty" hidden>No sales data for this period.</div>
+        </div>
+    </section>
+
+    <div class="dash-two-col">
+        <section class="dash-panel">
+            <div class="dash-panel-head dash-panel-head--table">
+                <h3 class="dash-panel-title">Top selling products</h3>
+                <span class="dash-badge">Top 10</span>
+            </div>
+            <div class="dash-table-scroll">
+                <table class="data-table dash-table">
+                    <thead>
+                        <tr><th>Product</th><th>Qty sold</th><th>Total</th></tr>
+                    </thead>
+                    <tbody id="topProducts"></tbody>
+                </table>
+            </div>
+        </section>
+        <section class="dash-panel">
+            <div class="dash-panel-head dash-panel-head--table">
+                <h3 class="dash-panel-title">Top customers</h3>
+                <span class="dash-badge">By spend</span>
+            </div>
+            <div class="dash-table-scroll">
+                <table class="data-table dash-table">
+                    <thead>
+                        <tr><th>Customer</th><th>Purchases</th><th>Orders</th></tr>
+                    </thead>
+                    <tbody id="topCustomers"></tbody>
+                </table>
+            </div>
+        </section>
+    </div>
+
+    <div class="dash-two-col">
+        <section class="dash-panel">
+            <div class="dash-panel-head dash-panel-head--table">
+                <h3 class="dash-panel-title">Recent sales</h3>
+            </div>
+            <div class="dash-table-scroll">
+                <table class="data-table dash-table">
+                    <thead>
+                        <tr><th>ID</th><th>Customer</th><th>Amount</th><th>Date</th></tr>
+                    </thead>
+                    <tbody id="recentSales"></tbody>
+                </table>
+            </div>
+        </section>
+        <section class="dash-panel">
+            <div class="dash-panel-head dash-panel-head--table">
+                <h3 class="dash-panel-title">Recent purchases</h3>
+            </div>
+            <div class="dash-table-scroll">
+                <table class="data-table dash-table">
+                    <thead>
+                        <tr><th>PO ID</th><th>Vendor</th><th>Cost</th><th>Date</th></tr>
+                    </thead>
+                    <tbody id="recentPurchases"></tbody>
+                </table>
+            </div>
+        </section>
+    </div>
+
+    <footer class="dash-footer">
+        <p class="dash-footer-line">RMS(OT) — manage sales, stock, and accounts from one place.</p>
+    </footer>
+</div>
+{% endblock %}
+{% block scripts %}
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<script>
+(function() {
+  let salesChartInstance = null;
+
+  function escapeHtml(s) {
+    const d = document.createElement('div');
+    d.textContent = s == null ? '' : String(s);
+    return d.innerHTML;
+  }
+
+  function renderTable(id, rows, cols, emptyCols) {
+    const tbody = document.getElementById(id);
+    const n = emptyCols || cols.length;
+    if (!rows || !rows.length) {
+      tbody.innerHTML = '<tr><td colspan="' + n + '" class="dash-empty-cell">No data for this period</td></tr>';
+      return;
+    }
+    tbody.innerHTML = rows.map(function(r) {
+      return '<tr>' + cols.map(function(c) {
+        return '<td>' + escapeHtml(r[c]) + '</td>';
+      }).join('') + '</tr>';
+    }).join('');
+  }
+
+  function loadDashboard() {
+    const tf = document.getElementById('timeframe');
+    const url = '/api/dashboard?timeframe=' + encodeURIComponent(tf ? tf.value : '7');
+    const loading = document.getElementById('dashLoading');
+    if (loading) loading.textContent = 'Loading…';
+
+    fetch(url).then(function(r) { return r.json(); }).then(function(data) {
+      if (data.error) {
+        if (loading) loading.textContent = 'Dashboard error: ' + data.error;
+        return;
+      }
+      if (loading) loading.textContent = '';
+
+      document.getElementById('totalSales').textContent = 'Rs. ' + (data.total_sales || 0).toLocaleString('en-PK', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+      document.getElementById('totalPurchases').textContent = 'Rs. ' + (data.total_purchases || 0).toLocaleString('en-PK', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+      document.getElementById('totalProducts').textContent = data.total_products || 0;
+      document.getElementById('totalDiscounts').textContent = 'Rs. ' + (data.total_discounts || 0).toLocaleString('en-PK', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+      renderTable('topProducts', data.top_products || [], ['product_name', 'quantity_sold', 'total_sales']);
+      renderTable('topCustomers', data.top_customers || [], ['customer_name', 'total_purchases', 'number_of_purchases']);
+      renderTable('recentSales', data.recent_sales || [], ['id', 'customer', 'amount', 'date'], 4);
+      renderTable('recentPurchases', data.recent_purchases || [], ['id', 'vendor', 'cost', 'date'], 4);
+
+      const canvas = document.getElementById('salesChart');
+      const emptyEl = document.getElementById('chartEmpty');
+      const hasChart = data.chart_labels && data.chart_labels.length && data.chart_values && data.chart_values.some(function(v) { return v > 0; });
+
+      if (salesChartInstance) {
+        salesChartInstance.destroy();
+        salesChartInstance = null;
+      }
+
+      if (hasChart) {
+        emptyEl.hidden = true;
+        canvas.style.display = 'block';
+        salesChartInstance = new Chart(canvas, {
+          type: 'line',
+          data: {
+            labels: data.chart_labels,
+            datasets: [{
+              label: 'Sales (Rs.)',
+              data: data.chart_values || [],
+              borderColor: '#1e3a5f',
+              backgroundColor: 'rgba(30, 58, 95, 0.08)',
+              fill: true,
+              tension: 0.35,
+              pointRadius: 3,
+              pointHoverRadius: 5,
+              borderWidth: 2
+            }]
+          },
+          options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            interaction: { intersect: false, mode: 'index' },
+            plugins: {
+              legend: { display: true, labels: { font: { family: "'Plus Jakarta Sans', sans-serif" }, color: '#475569' } }
+            },
+            scales: {
+              x: {
+                grid: { color: 'rgba(148, 163, 184, 0.25)' },
+                ticks: { color: '#64748b', maxRotation: 45 }
+              },
+              y: {
+                beginAtZero: true,
+                grid: { color: 'rgba(148, 163, 184, 0.25)' },
+                ticks: { color: '#64748b' }
+              }
+            }
+          }
+        });
+      } else {
+        canvas.style.display = 'none';
+        emptyEl.hidden = false;
+      }
+    }).catch(function() {
+      if (loading) loading.textContent = 'Could not load dashboard.';
+    });
+  }
+
+  document.addEventListener('DOMContentLoaded', function() {
+    loadDashboard();
+    document.getElementById('timeframe').addEventListener('change', loadDashboard);
+    document.getElementById('dashRefresh').addEventListener('click', loadDashboard);
+  });
+})();
+</script>
+{% endblock %}

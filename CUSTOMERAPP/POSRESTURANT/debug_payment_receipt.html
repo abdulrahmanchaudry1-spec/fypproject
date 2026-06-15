@@ -1,0 +1,225 @@
+
+            <!DOCTYPE html>
+            <html lang="en">
+            <head>
+                <meta charset="UTF-8">
+                <title>Receipt</title>
+                <style>
+                    body {
+                        font-family: Arial, Helvetica, sans-serif;
+                        margin: 0px;
+                        padding: 0px;
+                        background-color: white;
+                    }
+                    .receipt-container {
+                        width: 320px;
+                        background: white;
+                        padding: 0px;
+                        margin: 0px;
+                        box-shadow: 0px 5px 15px rgba(0, 0, 0, 0.2);
+                    }
+                    .header {
+                        text-align: center;
+                        border-bottom: 0px solid #000;
+                        padding-bottom: 0px;
+                        margin: 0px;
+                    }
+                    .header h2 {
+                        font-size: 11px;
+                        margin: 0px;
+                        padding: 0px;
+                        color: #000;
+                    }
+                    .header p {
+                        font-size: 8px;
+                        margin: 0px;
+                        padding: 0px;
+                        color: #000;
+                    }
+                    .info, .totals {
+                        font-size: 8px;
+                        margin: 0px;
+                        padding: 0px;
+                    }
+                    .info p {
+                        margin: 0px;
+                        padding: 0px;
+                        line-height: 1;
+                    }
+                    .info-row {
+                        display: block;
+                        margin: 0px;
+                        padding: 0px;
+                        width: 100%;
+                        overflow: hidden;
+                    }
+                    .info-row span {
+                        display: inline-block;
+                        float: left;
+                    }
+                    .info-row span.right-align {
+                        float: right;
+                        text-align: right;
+                    }
+                    .info p, .totals p {
+                        margin: 0px;
+                        padding: 0px;
+                    }
+                    .info strong, .totals strong {
+                        color: #000;
+                    }
+                    table {
+                        width: 100%;
+                        border-collapse: collapse;
+                        margin: 0px;
+                        padding: 0px;
+                        table-layout: fixed;  /* Ensures fixed column widths */
+                        border-bottom: 1px solid #000; /* Complete table border */
+                        border-spacing: 0px;
+                    }
+                    th {
+                        font-size: 8px;
+                        padding: 2px 0px 2px 0px;
+                        margin: 0px;
+                        text-align: center;
+                        background: white;
+                        border-bottom: 1px solid #000; /* Complete border for header cells */
+                        line-height: 1;
+                        vertical-align: top;
+                    }
+                     td {
+                        font-size: 7px;
+                        padding: 2px 0px 2px 0px;
+                        margin: 0px;
+                        text-align: center;
+                        border-bottom: 1px solid #000; /* Complete border for all cells */
+                        line-height: 1;
+                        vertical-align: top;
+                    }
+                    .logo-container {
+                        display: flex;
+                        flex-direction: column;
+                        align-items: center;
+                        margin: 0; /* Remove any default margins */
+                        padding: 0; /* Remove any default padding */
+                    
+                    }
+
+                    .logo {
+                        max-height: 50px; /* Reduced from 50px, adjust based on your logo */
+                        margin-bottom: 0px; /* Further reduced space, adjust as needed */
+                        vertical-align: middle;
+                                        }
+                    th {
+                        background: #dad9db;
+                        color: #000;
+                        text-align: left;
+                        margin: 0px;
+                        padding: 0px;
+                    }
+                    /* Ensure proper column width distribution */
+                    th.product { width: 40%; }  
+                    th.price, th.qty, th.total { width: 20%; }
+                    
+                    tr {
+                        margin: 0px;
+                        padding: 0px;
+                        line-height: 1;
+                    }  
+
+                    .footer {
+                        text-align: center;
+                        font-size: 8px;
+                        margin: 0px;
+                        border-top: 0px solid #000;
+                        padding: 0px;
+                    }
+                    .footer .policy-item {
+                        text-align: left; /* Ensure left alignment for policy items */
+                        margin: 0px; /* Reset margin to start from the left edge */
+                        padding: 0px;
+                    }
+                    .website-text {
+                        font-style: italic;
+                        color: #555;
+                        text-decoration: underline;
+                    }
+                    .footer p {
+                        margin: 0px;
+                        padding: 0px;
+                    }
+                </style>
+            </head>
+            <body>
+                <div class="receipt-container">
+                    <div class="header">
+                       
+                        <h2PIZZA CONNECT</h2>
+                        <p>Main Burewala Rd Near Fruit Mandi,Mashiwal</p>
+                        <p><strong>Phone: 0312-7572557|0329-0072557</strong></p>
+                         <hr>
+                    </div>
+                    <div class="info" style="margin: 0px; padding: 0px;">
+                        <p style="margin: 0px; padding: 0px;">Order #:</strong> FF20250902224809</p>
+                        <p style="margin: 0px; padding: 0px;">Date:</strong> 2025-09-02 22:48</p>
+                        <p style="margin: 0px; padding: 0px;">Customer:</strong> Walk-in Customer</p>
+                        <p style="margin: 0px; padding: 0px;">Status:</strong> PENDING</p>
+                        <p style="margin: 0px; padding: 0px;">Type:</strong> DINE_IN</p>
+                        
+                    </div>
+
+                    <table>
+                        <thead>
+                            <tr>
+                                
+                                <th class="product">Item</th>
+                                <th class="size">Size</th>
+                                <th class="qty">Qty</th> 
+                                <th class="price">Price</th>
+                                <th class="total">Total</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                        <tbody>
+                        
+                        <tr>
+                            <td style="font-size: 18px; padding: 4px 8px;">pizza</td>
+                            <td style="font-size: 18px; padding: 4px 8px;">s</td>
+                            <td style="font-size: 18px; padding: 4px 8px; text-align: center;">1</td>
+                            <td style="font-size: 18px; padding: 4px 8px; text-align: right;">780.00</td>
+                            <td style="font-size: 18px; padding: 4px 8px; text-align: right;">780.00</td>
+                        </tr>
+                    
+                     </tbody>
+                    </table>
+                     
+                        
+                    
+                    <div class="totals">
+                    <p><strong>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;Sub Total:&nbsp;&nbsp; 780.00</strong></p>
+
+                    <p><strong>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;Discount:&nbsp;&nbsp; 0.00</strong></p>
+                    <p><strong>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;Total Tax:&nbsp;&nbsp; 0.00</strong></p>
+                    <p><strong>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;Delivery Fee:&nbsp;&nbsp; 0.00</strong></p>
+                    <p><strong>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;Total:&nbsp;&nbsp; 780.00</strong></p>
+                    </div>
+               
+               
+             <hr>
+                    <div class="footer">
+                        <p>Thank you for your order!</p>
+                        <p>Please keep this receipt.</p>
+                        <p class="website-text">🍕 Fresh Food, Fast Service, Great Taste! 🍔</p>
+                        <br>
+                        <div class="policy-item" style="font-size: 7px; text-align: center;">
+                            <p>** Goods once sold will not be taken back or exchanged.**</p>
+                            <p>** Subject to Mashiwal Jurisdiction only.**</p>
+                            <br>
+                    <p>Developed by:</p>
+                    <p> UR SOFT VEHARI ,03196958176</p>
+                            
+                        </div>
+                    </div>
+                </body>
+                </html>
+                

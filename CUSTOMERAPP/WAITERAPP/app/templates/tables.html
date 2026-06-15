@@ -1,0 +1,268 @@
+{% extends 'base.html' %}
+{% block title %}Tables — RMS(OT) Waiter{% endblock %}
+
+{% block content %}
+<!-- Header -->
+<div class="page-header">
+    <h2 class="page-title">
+        <i class="fas fa-chair" style="color:var(--accent);"></i>Table Management
+    </h2>
+    <button class="btn btn-primary" onclick="showAddTableModal()">
+        <i class="fas fa-plus"></i> Add Table
+    </button>
+</div>
+
+<!-- Section Filters -->
+<div class="section-filter" id="sectionFilter">
+    <button class="filter-btn active" data-section="all" onclick="filterSection('all', this)">All</button>
+</div>
+
+<!-- Legend -->
+<div style="display:flex;gap:16px;margin-bottom:16px;flex-wrap:wrap;">
+    <span style="display:flex;align-items:center;gap:6px;font-size:0.75rem;font-weight:600;">
+        <span style="width:12px;height:12px;border-radius:50%;background:var(--success);"></span> Available
+    </span>
+    <span style="display:flex;align-items:center;gap:6px;font-size:0.75rem;font-weight:600;">
+        <span style="width:12px;height:12px;border-radius:50%;background:var(--danger);"></span> Occupied
+    </span>
+    <span style="display:flex;align-items:center;gap:6px;font-size:0.75rem;font-weight:600;">
+        <span style="width:12px;height:12px;border-radius:50%;background:var(--warning);"></span> Reserved
+    </span>
+    <span style="display:flex;align-items:center;gap:6px;font-size:0.75rem;font-weight:600;">
+        <span style="width:12px;height:12px;border-radius:50%;background:var(--info);"></span> Cleaning
+    </span>
+</div>
+
+<!-- Tables Grid -->
+<div class="tables-grid" id="tablesGrid">
+    <div class="loading-spinner"><div class="spinner"></div></div>
+</div>
+
+<!-- Add Table Modal -->
+<div class="modal-overlay" id="addTableModal">
+    <div class="modal-content">
+        <div class="modal-header">
+            <h3><i class="fas fa-plus-circle" style="color:var(--accent);margin-right:8px;"></i>Add New Table</h3>
+            <button class="modal-close" onclick="closeModal('addTableModal')">&times;</button>
+        </div>
+        <div class="modal-body">
+            <div class="add-table-form">
+                <div class="form-group">
+                    <label>Table Number *</label>
+                    <input type="text" id="newTableNumber" class="form-input" placeholder="e.g., T11">
+                </div>
+                <div class="form-group">
+                    <label>Table Name</label>
+                    <input type="text" id="newTableName" class="form-input" placeholder="e.g., Corner Seat">
+                </div>
+                <div class="form-group">
+                    <label>Capacity (Seats)</label>
+                    <input type="number" id="newTableCapacity" class="form-input" value="4" min="1" max="20">
+                </div>
+                <div class="form-group">
+                    <label>Section</label>
+                    <select id="newTableSection" class="form-input">
+                        <option value="Main Hall">Main Hall</option>
+                        <option value="Family Section">Family Section</option>
+                        <option value="VIP">VIP</option>
+                        <option value="Outdoor">Outdoor</option>
+                        <option value="Rooftop">Rooftop</option>
+                    </select>
+                </div>
+            </div>
+        </div>
+        <div class="modal-footer">
+            <button class="btn btn-outline" onclick="closeModal('addTableModal')">Cancel</button>
+            <button class="btn btn-primary" onclick="addNewTable()"><i class="fas fa-check"></i> Add Table</button>
+        </div>
+    </div>
+</div>
+
+<!-- Table Action Modal -->
+<div class="modal-overlay" id="tableActionModal">
+    <div class="modal-content">
+        <div class="modal-header">
+            <h3 id="tableActionTitle">Table Actions</h3>
+            <button class="modal-close" onclick="closeModal('tableActionModal')">&times;</button>
+        </div>
+        <div class="modal-body" id="tableActionBody"></div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+    let currentSection = 'all';
+
+    async function loadTables() {
+        try {
+            const data = await apiGet(`/tables?section=${currentSection}`);
+            
+            // Update section filters
+            const filterContainer = document.getElementById('sectionFilter');
+            filterContainer.innerHTML = `
+                <button class="filter-btn ${currentSection === 'all' ? 'active' : ''}" onclick="filterSection('all', this)">All</button>
+                ${data.sections.map(s => `
+                    <button class="filter-btn ${currentSection === s ? 'active' : ''}" onclick="filterSection('${s}', this)">${s}</button>
+                `).join('')}
+            `;
+            
+            // Render tables
+            const grid = document.getElementById('tablesGrid');
+            if (data.tables.length === 0) {
+                grid.innerHTML = '<div class="empty-state"><i class="fas fa-chair"></i><p>No tables found</p></div>';
+                return;
+            }
+            
+            grid.innerHTML = data.tables.map(table => `
+                <div class="table-card ${table.status}" onclick="showTableActions(${JSON.stringify(table).replace(/"/g, '&quot;')})">
+                    <div class="table-icon">
+                        <i class="fas fa-${table.status === 'occupied' ? 'users' : table.status === 'cleaning' ? 'broom' : table.status === 'reserved' ? 'clock' : 'chair'}"></i>
+                    </div>
+                    <div class="table-number">${table.table_number}</div>
+                    <div style="font-size:0.75rem;color:var(--text-secondary);margin-bottom:4px;">${table.table_name || ''}</div>
+                    <div class="table-capacity"><i class="fas fa-user"></i> ${table.capacity} seats</div>
+                    <div style="font-size:0.7rem;color:var(--text-secondary);margin-top:4px;">${table.section}</div>
+                    <span class="table-status-badge">${table.status}</span>
+                </div>
+            `).join('');
+            
+        } catch (error) {
+            console.error('Error loading tables:', error);
+        }
+    }
+
+    function filterSection(section, btn) {
+        currentSection = section;
+        document.querySelectorAll('.filter-btn').forEach(b => b.classList.remove('active'));
+        if (btn) btn.classList.add('active');
+        loadTables();
+    }
+
+    function showTableActions(table) {
+        document.getElementById('tableActionTitle').innerHTML = `
+            <i class="fas fa-chair" style="color:var(--accent);margin-right:8px;"></i>
+            ${table.table_number} - ${table.table_name || 'Table'}
+        `;
+        
+        let actionsHtml = `
+            <div style="text-align:center;margin-bottom:16px;">
+                <span class="table-status-badge ${table.status}" style="font-size:0.85rem;padding:6px 16px;">
+                    ${table.status.toUpperCase()}
+                </span>
+                <p style="margin-top:8px;font-size:0.85rem;color:var(--text-secondary);">
+                    ${table.capacity} seats | ${table.section}
+                </p>
+            </div>
+            <div style="display:flex;flex-direction:column;gap:8px;">
+        `;
+        
+        if (table.status === 'available') {
+            actionsHtml += `
+                <a href="/new-order/${table.id}" class="btn btn-primary btn-block btn-lg">
+                    <i class="fas fa-plus"></i> New Order for this Table
+                </a>
+                <button class="btn btn-warning btn-block" onclick="updateTableStatus(${table.id}, 'reserved')">
+                    <i class="fas fa-clock"></i> Mark Reserved
+                </button>
+            `;
+        } else if (table.status === 'occupied') {
+            actionsHtml += `
+                <a href="/order/${table.current_order_id}" class="btn btn-info btn-block btn-lg" ${table.current_order_id ? '' : 'style="display:none"'}>
+                    <i class="fas fa-eye"></i> View Current Order
+                </a>
+                <button class="btn btn-success btn-block" onclick="updateTableStatus(${table.id}, 'cleaning')">
+                    <i class="fas fa-broom"></i> Guest Left - Clean Table
+                </button>
+            `;
+        } else if (table.status === 'reserved') {
+            actionsHtml += `
+                <a href="/new-order/${table.id}" class="btn btn-primary btn-block btn-lg">
+                    <i class="fas fa-plus"></i> Guest Arrived - Take Order
+                </a>
+                <button class="btn btn-outline btn-block" onclick="updateTableStatus(${table.id}, 'available')">
+                    <i class="fas fa-times"></i> Cancel Reservation
+                </button>
+            `;
+        } else if (table.status === 'cleaning') {
+            actionsHtml += `
+                <button class="btn btn-success btn-block btn-lg" onclick="updateTableStatus(${table.id}, 'available')">
+                    <i class="fas fa-check"></i> Cleaning Done - Mark Available
+                </button>
+            `;
+        }
+        
+        actionsHtml += `
+                <button class="btn btn-danger btn-block" onclick="if(confirm('Remove this table?')) deleteTable(${table.id})" style="margin-top:8px;">
+                    <i class="fas fa-trash"></i> Remove Table
+                </button>
+            </div>
+        `;
+        
+        document.getElementById('tableActionBody').innerHTML = actionsHtml;
+        document.getElementById('tableActionModal').classList.add('active');
+    }
+
+    async function updateTableStatus(tableId, status) {
+        try {
+            await apiPut(`/tables/${tableId}/status`, { status });
+            closeModal('tableActionModal');
+            showToast(`Table updated to ${status}!`);
+            loadTables();
+        } catch (error) {
+            showToast('Error updating table', 'error');
+        }
+    }
+
+    async function deleteTable(tableId) {
+        try {
+            await apiDelete(`/tables/${tableId}`);
+            closeModal('tableActionModal');
+            showToast('Table removed');
+            loadTables();
+        } catch (error) {
+            showToast('Error removing table', 'error');
+        }
+    }
+
+    function showAddTableModal() {
+        document.getElementById('addTableModal').classList.add('active');
+    }
+
+    function closeModal(id) {
+        document.getElementById(id).classList.remove('active');
+    }
+
+    async function addNewTable() {
+        const number = document.getElementById('newTableNumber').value.trim();
+        const name = document.getElementById('newTableName').value.trim();
+        const capacity = parseInt(document.getElementById('newTableCapacity').value) || 4;
+        const section = document.getElementById('newTableSection').value;
+
+        if (!number) {
+            showToast('Table number is required', 'error');
+            return;
+        }
+
+        try {
+            await apiPost('/tables', {
+                table_number: number,
+                table_name: name || number,
+                capacity,
+                section
+            });
+            closeModal('addTableModal');
+            showToast(`Table ${number} added!`);
+            document.getElementById('newTableNumber').value = '';
+            document.getElementById('newTableName').value = '';
+            loadTables();
+        } catch (error) {
+            showToast('Error adding table', 'error');
+        }
+    }
+
+    loadTables();
+    setInterval(loadTables, 10000);
+</script>
+{% endblock %}
+

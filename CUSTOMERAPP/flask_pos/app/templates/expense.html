@@ -1,0 +1,296 @@
+﻿{% extends "base.html" %}
+{% block title %}Expense Management - RMS(OT){% endblock %}
+{% block page_title %}Expense Management{% endblock %}
+{% block content %}
+<div class="exp-page mgmt-page">
+  <p class="exp-lead">Record and track expenses for the open register session — same rules as the desktop POS.</p>
+  <div id="expRegWarn" class="exp-reg-warn" style="display:none;">
+    <strong>Cash register is closed.</strong> Open the register from CashBook before adding expenses.
+  </div>
+
+  <div class="exp-form-card">
+    <h3 class="exp-section-title">Add New Expense</h3>
+    <div class="exp-form-grid">
+      <label>Expense name</label>
+      <input type="text" id="expName" class="exp-input" list="expNameList" placeholder="Type or pick from list" autocomplete="off">
+      <datalist id="expNameList">
+        {% for n in valid_expense_names %}<option value="{{ n }}"></option>{% endfor %}
+      </datalist>
+      <label>Expense type</label>
+      <select id="expType" class="exp-input">
+        <option value="Fixed">Fixed</option>
+        <option value="Variable">Variable</option>
+        <option value="One-Time">One-Time</option>
+      </select>
+      <label>Amount</label>
+      <input type="number" step="0.01" min="0" id="expAmount" class="exp-input" placeholder="Enter amount">
+      <label>Remarks</label>
+      <input type="text" id="expRemarks" class="exp-input" placeholder="Enter remarks" maxlength="255">
+      <label>Date</label>
+      <input type="date" id="expDate" class="exp-input">
+    </div>
+    <div class="exp-form-actions">
+      <button type="button" class="btn btn-primary" id="expAdd">Add Expense</button>
+    </div>
+  </div>
+
+  <div class="exp-table-card">
+    <h3 class="exp-section-title">Expenses</h3>
+    <div class="exp-toolbar">
+      <button type="button" class="btn btn-secondary" id="expRefresh">Refresh</button>
+      <button type="button" class="btn btn-secondary" id="expHistoryBtn">View Expense History</button>
+    </div>
+    <p class="mgmt-status" id="expStatus"></p>
+    <div class="table-wrapper mgmt-table-wrap">
+      <table class="data-table mgmt-table">
+        <thead>
+          <tr><th>ID</th><th>Expense name</th><th>Amount</th><th>Remarks</th><th>Date</th><th></th></tr>
+        </thead>
+        <tbody id="expBody"></tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+<div id="expModalBg" class="mgmt-modal-bg" style="display:none;"></div>
+<div id="expEditModal" class="mgmt-modal" style="display:none;">
+  <div class="mgmt-modal-head"><span id="expEditTitle">Edit expense</span><button type="button" class="mgmt-modal-x" onclick="expCloseEdit()">&times;</button></div>
+  <div class="mgmt-modal-body">
+    <input type="hidden" id="expEditId">
+    <label>Expense name</label>
+    <input type="text" id="expEditName" class="mgmt-input-wide" list="expNameList">
+    <label>Expense type</label>
+    <select id="expEditType" class="mgmt-input-wide">
+      <option value="Fixed">Fixed</option>
+      <option value="Variable">Variable</option>
+      <option value="One-Time">One-Time</option>
+    </select>
+    <label>Amount</label>
+    <input type="number" step="0.01" id="expEditAmount" class="mgmt-input-wide">
+    <label>Remarks</label>
+    <input type="text" id="expEditRemarks" class="mgmt-input-wide" maxlength="255">
+    <label>Date</label>
+    <input type="date" id="expEditDate" class="mgmt-input-wide">
+    <div class="mgmt-modal-actions">
+      <button type="button" class="btn btn-secondary" onclick="expCloseEdit()">Cancel</button>
+      <button type="button" class="btn btn-primary" id="expEditSave">Save changes</button>
+    </div>
+  </div>
+</div>
+
+<div id="expHistModalBg" class="mgmt-modal-bg" style="display:none;"></div>
+<div id="expHistModal" class="mgmt-modal exp-hist-modal" style="display:none;">
+  <div class="mgmt-modal-head"><span>Expense History</span><button type="button" class="mgmt-modal-x" onclick="expCloseHist()">&times;</button></div>
+  <div class="mgmt-modal-body">
+    <div class="exp-hist-filters">
+      <label>Expense name</label>
+      <select id="histName" class="mgmt-input-wide">
+        <option value="All">All</option>
+        {% for n in valid_expense_names %}<option value="{{ n }}">{{ n }}</option>{% endfor %}
+      </select>
+      <label>Expense type</label>
+      <select id="histType" class="mgmt-input-wide">
+        <option value="All">All</option>
+        <option value="Fixed">Fixed</option>
+        <option value="Variable">Variable</option>
+        <option value="One-Time">One-Time</option>
+      </select>
+      <label>Start date</label>
+      <input type="date" id="histStart" class="mgmt-input-wide">
+      <label>End date</label>
+      <input type="date" id="histEnd" class="mgmt-input-wide">
+      <div class="exp-hist-filter-btns">
+        <button type="button" class="btn btn-primary" id="histApply">Apply filters</button>
+        <button type="button" class="btn btn-secondary" id="histReset">Reset filters</button>
+      </div>
+    </div>
+    <p class="exp-hist-total" id="histTotal">Total expenses: Rs. 0.00</p>
+    <div class="table-wrapper" style="max-height:360px;">
+      <table class="data-table">
+        <thead><tr><th>ID</th><th>Name</th><th>Amount</th><th>Type</th><th>Remarks</th><th>Date</th></tr></thead>
+        <tbody id="histBody"></tbody>
+      </table>
+    </div>
+    <div class="mgmt-modal-actions">
+      <button type="button" class="btn btn-secondary" onclick="expCloseHist()">Close</button>
+    </div>
+  </div>
+</div>
+{% endblock %}
+{% block scripts %}
+<script>
+const VALID_NAMES = new Set({{ valid_expense_names | tojson }});
+
+function escapeHtml(s) {
+  const d = document.createElement('div');
+  d.textContent = s == null ? '' : String(s);
+  return d.innerHTML;
+}
+
+function expSetHistDefaultDates() {
+  const t = new Date();
+  const y = t.getFullYear(), m = String(t.getMonth()+1).padStart(2,'0'), d = String(t.getDate()).padStart(2,'0');
+  const six = new Date(t); six.setMonth(six.getMonth()-6);
+  document.getElementById('histStart').value = six.getFullYear()+'-'+String(six.getMonth()+1).padStart(2,'0')+'-'+String(six.getDate()).padStart(2,'0');
+  document.getElementById('histEnd').value = y+'-'+m+'-'+d;
+}
+function expSetDefaultDates() {
+  const t = new Date();
+  const y = t.getFullYear(), m = String(t.getMonth()+1).padStart(2,'0'), d = String(t.getDate()).padStart(2,'0');
+  document.getElementById('expDate').value = y+'-'+m+'-'+d;
+  expSetHistDefaultDates();
+}
+
+async function expLoad() {
+  document.getElementById('expStatus').textContent = 'Loading…';
+  const r = await fetch('/api/expenses');
+  const data = await r.json();
+  if (!data.ok) { document.getElementById('expStatus').textContent = data.error || 'Error'; return; }
+  document.getElementById('expRegWarn').style.display = data.register_open ? 'none' : 'block';
+  document.getElementById('expBody').innerHTML = (data.expenses || []).map(e => `
+    <tr data-id="${e.id}">
+      <td>${e.id}</td>
+      <td>${escapeHtml(e.name)}</td>
+      <td>Rs. ${Number(e.amount).toFixed(2)}</td>
+      <td>${escapeHtml(e.remarks || '')}</td>
+      <td>${e.date || ''}</td>
+      <td>
+        <button type="button" class="btn btn-sm btn-primary exp-edit">Edit</button>
+        <button type="button" class="btn btn-sm btn-secondary exp-del">Delete</button>
+      </td>
+    </tr>`).join('');
+  document.getElementById('expStatus').textContent = '';
+}
+
+function expCloseEdit() {
+  document.getElementById('expModalBg').style.display = 'none';
+  document.getElementById('expEditModal').style.display = 'none';
+}
+function expCloseHist() {
+  document.getElementById('expHistModalBg').style.display = 'none';
+  document.getElementById('expHistModal').style.display = 'none';
+}
+
+document.getElementById('expAdd').onclick = async () => {
+  const name = document.getElementById('expName').value.trim();
+  if (!VALID_NAMES.has(name)) { alert('Please select a valid expense name from the predefined list.'); return; }
+  let amount;
+  try { amount = parseFloat(document.getElementById('expAmount').value); } catch (e) { amount = NaN; }
+  if (!name || !(amount > 0)) { alert('Enter a valid expense name and amount.'); return; }
+  const body = {
+    name,
+    amount,
+    remarks: document.getElementById('expRemarks').value.trim(),
+    date: document.getElementById('expDate').value,
+    expense_type: document.getElementById('expType').value,
+  };
+  const r = await fetch('/api/expenses', { method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body) });
+  const data = await r.json();
+  if (!data.ok) { alert(data.error || 'Failed'); return; }
+  document.getElementById('expName').value = '';
+  document.getElementById('expAmount').value = '';
+  document.getElementById('expRemarks').value = '';
+  expSetDefaultDates();
+  document.getElementById('expType').selectedIndex = 0;
+  const t = new Date();
+  const y = t.getFullYear(), mo = String(t.getMonth()+1).padStart(2,'0'), da = String(t.getDate()).padStart(2,'0');
+  document.getElementById('expDate').value = y+'-'+mo+'-'+da;
+  expLoad();
+};
+
+document.getElementById('expRefresh').onclick = expLoad;
+
+document.getElementById('expBody').addEventListener('click', async (e) => {
+  const tr = e.target.closest('tr[data-id]');
+  if (!tr) return;
+  const id = parseInt(tr.dataset.id, 10);
+  if (e.target.classList.contains('exp-edit')) {
+    const r = await fetch('/api/expenses');
+    const data = await r.json();
+    const ex = (data.expenses || []).find(x => x.id === id);
+    if (!ex) { alert('Not found'); return; }
+    document.getElementById('expEditTitle').textContent = 'Edit expense (ID: '+id+')';
+    document.getElementById('expEditId').value = id;
+    document.getElementById('expEditName').value = ex.name;
+    document.getElementById('expEditType').value = ex.expense_type;
+    document.getElementById('expEditAmount').value = ex.amount;
+    document.getElementById('expEditRemarks').value = ex.remarks || '';
+    document.getElementById('expEditDate').value = ex.date || '';
+    document.getElementById('expModalBg').style.display = 'block';
+    document.getElementById('expEditModal').style.display = 'block';
+  }
+  if (e.target.classList.contains('exp-del')) {
+    if (!confirm('Delete this expense?')) return;
+    const r = await fetch('/api/expenses/'+id, { method: 'DELETE' });
+    const data = await r.json();
+    if (!data.ok) { alert(data.error); return; }
+    expLoad();
+  }
+});
+
+document.getElementById('expEditSave').onclick = async () => {
+  const id = parseInt(document.getElementById('expEditId').value, 10);
+  const name = document.getElementById('expEditName').value.trim();
+  if (!VALID_NAMES.has(name)) { alert('Please select a valid expense name from the predefined list.'); return; }
+  let amount;
+  try { amount = parseFloat(document.getElementById('expEditAmount').value); } catch (e) { amount = NaN; }
+  if (!(amount > 0)) { alert('Invalid amount'); return; }
+  const body = {
+    name,
+    amount,
+    remarks: document.getElementById('expEditRemarks').value.trim(),
+    date: document.getElementById('expEditDate').value,
+    expense_type: document.getElementById('expEditType').value,
+  };
+  const r = await fetch('/api/expenses/'+id, { method: 'PUT', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body) });
+  const data = await r.json();
+  if (!data.ok) { alert(data.error); return; }
+  expCloseEdit();
+  expLoad();
+};
+
+async function expFetchHistory() {
+  const u = new URL('/api/expenses/history', window.location.origin);
+  const hn = document.getElementById('histName').value;
+  const ht = document.getElementById('histType').value;
+  u.searchParams.set('name', hn);
+  u.searchParams.set('type', ht);
+  u.searchParams.set('start', document.getElementById('histStart').value);
+  u.searchParams.set('end', document.getElementById('histEnd').value);
+  const r = await fetch(u);
+  const data = await r.json();
+  if (!data.ok) { alert(data.error); return; }
+  document.getElementById('histTotal').textContent = 'Total expenses: Rs. ' + Number(data.total_amount || 0).toFixed(2);
+  document.getElementById('histBody').innerHTML = (data.expenses || []).map(e => `
+    <tr>
+      <td>${e.id}</td>
+      <td>${escapeHtml(e.name)}</td>
+      <td>Rs. ${Number(e.amount).toFixed(2)}</td>
+      <td>${escapeHtml(e.expense_type)}</td>
+      <td>${escapeHtml(e.remarks || '')}</td>
+      <td>${e.date || ''}</td>
+    </tr>`).join('');
+}
+
+document.getElementById('expHistoryBtn').onclick = () => {
+  expSetHistDefaultDates();
+  document.getElementById('histName').value = 'All';
+  document.getElementById('histType').value = 'All';
+  document.getElementById('expHistModalBg').style.display = 'block';
+  document.getElementById('expHistModal').style.display = 'block';
+  expFetchHistory();
+};
+document.getElementById('histApply').onclick = expFetchHistory;
+document.getElementById('histReset').onclick = () => {
+  document.getElementById('histName').value = 'All';
+  document.getElementById('histType').value = 'All';
+  expSetHistDefaultDates();
+  expFetchHistory();
+};
+
+document.addEventListener('DOMContentLoaded', () => {
+  expSetDefaultDates();
+  expLoad();
+});
+</script>
+{% endblock %}

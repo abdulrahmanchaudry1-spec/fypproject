@@ -1,0 +1,274 @@
+{% extends 'base.html' %}
+{% block title %}Order Detail — RMS(OT) Waiter{% endblock %}
+
+{% block content %}
+<div id="orderDetailContainer">
+    <div class="loading-spinner"><div class="spinner"></div></div>
+</div>
+
+<!-- Add Item Modal -->
+<div class="modal-overlay" id="addItemModal">
+    <div class="modal-content" style="max-width:600px;max-height:90vh;">
+        <div class="modal-header">
+            <h3><i class="fas fa-plus-circle" style="color:var(--accent);margin-right:8px;"></i>Add Item to Order</h3>
+            <button class="modal-close" onclick="closeModal('addItemModal')">&times;</button>
+        </div>
+        <div class="modal-body" style="max-height:60vh;overflow-y:auto;">
+            <input type="text" id="addItemSearch" class="form-input" placeholder="Search menu..." oninput="searchAddItem(this.value)" style="margin-bottom:12px;">
+            <div id="addItemGrid" class="add-item-grid"></div>
+        </div>
+    </div>
+</div>
+
+<!-- Size Modal for Adding -->
+<div class="modal-overlay" id="addSizeModal">
+    <div class="modal-content" style="max-width:400px;">
+        <div class="modal-header">
+            <h3 id="addSizeTitle">Select Size</h3>
+            <button class="modal-close" onclick="closeModal('addSizeModal')">&times;</button>
+        </div>
+        <div class="modal-body">
+            <div class="size-options" id="addSizeOptions"></div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+    const orderId = {{ order_id }};
+    let orderData = null;
+    let allMenuItems = [];
+
+    async function loadOrder() {
+        try {
+            const data = await apiGet(`/orders/${orderId}`);
+            orderData = data.order;
+            renderOrder();
+        } catch (error) {
+            document.getElementById('orderDetailContainer').innerHTML = `
+                <div class="empty-state">
+                    <i class="fas fa-exclamation-triangle"></i>
+                    <p>Error loading order</p>
+                </div>`;
+        }
+    }
+
+    function renderOrder() {
+        const order = orderData;
+        const container = document.getElementById('orderDetailContainer');
+        // Waiter app is view-only for processing/status changes (POS only)
+        const actions = [];
+        
+        container.innerHTML = `
+            <!-- Header -->
+            <div class="order-detail-header">
+                <div>
+                    <a href="{{ url_for('waiter.orders') }}" style="color:var(--text-secondary);text-decoration:none;font-size:0.85rem;">
+                        <i class="fas fa-arrow-left"></i> Back to Orders
+                    </a>
+                    <h2 style="font-size:1.3rem;font-weight:800;margin-top:6px;">
+                        ${order.order_number}
+                    </h2>
+                    <div style="display:flex;gap:12px;margin-top:4px;flex-wrap:wrap;">
+                        <span class="order-status-badge ${order.order_status}" style="font-size:0.8rem;padding:5px 14px;">
+                            ${order.order_status.toUpperCase()}
+                        </span>
+                        ${order.table_number ? `<span style="font-size:0.85rem;color:var(--text-secondary);"><i class="fas fa-chair"></i> ${order.table_number}</span>` : ''}
+                        <span style="font-size:0.85rem;color:var(--text-secondary);"><i class="fas fa-clock"></i> ${formatTime(order.created_at)}</span>
+                        ${order.waiter_name ? `<span style="font-size:0.85rem;color:var(--text-secondary);"><i class="fas fa-user-tie"></i> ${order.waiter_name}</span>` : ''}
+                    </div>
+                </div>
+                <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                    <!-- No status action buttons in waiter app -->
+                </div>
+            </div>
+
+            <!-- Customer Info -->
+            <div class="card" style="margin-bottom:16px;">
+                <div class="card-header">
+                    <span><i class="fas fa-user" style="color:var(--info);margin-right:8px;"></i>Customer</span>
+                </div>
+                <div class="card-body" style="display:flex;flex-direction:column;gap:8px;">
+                    <div style="display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;">
+                        <span style="color:var(--text-secondary);">Name</span>
+                        <span style="font-weight:800;">${order.customer_name ? order.customer_name : 'Walk-in Customer'}</span>
+                    </div>
+                    <div style="display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;">
+                        <span style="color:var(--text-secondary);">Phone</span>
+                        <span style="font-weight:800;">${order.customer_phone ? order.customer_phone : '—'}</span>
+                    </div>
+                    <div style="display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;">
+                        <span style="color:var(--text-secondary);">Address</span>
+                        <span style="font-weight:800;">${order.customer_address ? order.customer_address : '—'}</span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Order Items -->
+            <div class="card" style="margin-bottom:16px;">
+                <div class="card-header">
+                    <span><i class="fas fa-list" style="color:var(--accent);margin-right:8px;"></i>Order Items</span>
+                        <!-- Items can be edited only while pending (optional) -->
+                        ${order.order_status === 'pending' ? `
+                            <button class="btn btn-primary" style="padding:6px 14px;font-size:0.8rem;" onclick="showAddItemModal()">
+                                <i class="fas fa-plus"></i> Add Item
+                            </button>
+                        ` : ''}
+                </div>
+                <div class="card-body" style="padding:0;">
+                    <div class="table-scroll">
+                    <table class="items-table">
+                        <thead>
+                            <tr style="background:#FAFBFC;">
+                                <th style="padding:10px 16px;text-align:left;font-size:0.75rem;font-weight:600;color:var(--text-secondary);text-transform:uppercase;">Item</th>
+                                <th style="padding:10px 16px;text-align:center;font-size:0.75rem;font-weight:600;color:var(--text-secondary);text-transform:uppercase;">Size</th>
+                                <th style="padding:10px 16px;text-align:center;font-size:0.75rem;font-weight:600;color:var(--text-secondary);text-transform:uppercase;">Qty</th>
+                                ${order.order_status === 'pending' ? '<th style="width:40px;"></th>' : ''}
+                            </tr>
+                        </thead>
+                        <tbody>
+                            ${order.items.map(item => `
+                                <tr style="border-bottom:1px solid #F3F4F6;">
+                                    <td style="padding:12px 16px;font-weight:600;font-size:0.9rem;">
+                                        ${item.item_name}
+                                        ${item.custom_instructions ? `<br><small style="color:var(--warning);font-weight:400;"><i class="fas fa-sticky-note"></i> ${item.custom_instructions}</small>` : ''}
+                                    </td>
+                                    <td style="padding:12px 16px;text-align:center;font-size:0.85rem;">${item.size}</td>
+                                    <td style="padding:12px 16px;text-align:center;font-weight:700;">${item.quantity}</td>
+                                    ${order.order_status === 'pending' ? `
+                                        <td style="padding:12px 8px;text-align:center;">
+                                            <button onclick="removeItem(${item.id})" style="background:none;border:none;color:var(--danger);cursor:pointer;font-size:1rem;">
+                                                <i class="fas fa-trash"></i>
+                                            </button>
+                                        </td>
+                                    ` : ''}
+                                </tr>
+                            `).join('')}
+                        </tbody>
+                    </table>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Payment Info (POS Only) -->
+            <div style="display:flex;gap:16px;flex-wrap:wrap;">
+                <!-- Actions Card -->
+                <div class="card" style="flex:1;min-width:280px;">
+                    <div class="card-header">
+                        <span><i class="fas fa-credit-card" style="color:var(--warning);margin-right:8px;"></i>Payment (POS Only)</span>
+                    </div>
+                    <div class="card-body" style="display:flex;flex-direction:column;gap:8px;">
+                        <div style="padding:10px;border:1px solid #E5E7EB;border-radius:10px;background:#FAFAFA;">
+                            <div style="font-weight:800;margin-bottom:6px;">Payment Status</div>
+                            <div style="display:flex;justify-content:space-between;">
+                                <span>Status</span>
+                                <span style="font-weight:800;">${(order.payment_status || 'pending').toUpperCase()}</span>
+                            </div>
+                            <div style="display:flex;justify-content:space-between;margin-top:4px;">
+                                <span>Method</span>
+                                <span style="font-weight:800;">${(order.payment_method || 'cash').toUpperCase()}</span>
+                            </div>
+                            <div style="margin-top:8px;font-size:0.8rem;color:var(--text-secondary);">
+                                <i class="fas fa-lock"></i> Payments are processed only in POS system.
+                            </div>
+                        </div>
+                        <button class="btn btn-outline btn-block" onclick="window.print()">
+                            <i class="fas fa-print"></i> Print Order
+                        </button>
+                    </div>
+                </div>
+            </div>
+        `;
+    }
+
+    // No status/payment update functions in waiter app (POS only)
+
+    async function removeItem(itemId) {
+        if (!confirm('Remove this item?')) return;
+        try {
+            await apiDelete(`/orders/${orderId}/items/${itemId}`);
+            showToast('Item removed');
+            loadOrder();
+        } catch (error) {
+            showToast('Error removing item', 'error');
+        }
+    }
+
+    // Add Item Flow
+    async function showAddItemModal() {
+        document.getElementById('addItemModal').classList.add('active');
+        
+        if (allMenuItems.length === 0) {
+            const data = await apiGet('/menu/items');
+            allMenuItems = data.items;
+        }
+        
+        renderAddItemGrid(allMenuItems);
+    }
+
+    function renderAddItemGrid(items) {
+        const grid = document.getElementById('addItemGrid');
+        grid.innerHTML = items.map(item => {
+            const price = item.sizes && item.sizes.length > 0
+                ? `From ${formatCurrency(Math.min(...item.sizes.map(s => s.base_price)))}`
+                : formatCurrency(item.base_price);
+            return `
+                <div class="menu-item-card" onclick="addItemToOrder(${JSON.stringify(item).replace(/"/g, '&quot;')})">
+                    <div class="menu-item-name">${item.name}</div>
+                    <div class="menu-item-category">${item.category_name}</div>
+                    <div class="menu-item-price">${price}</div>
+                </div>
+            `;
+        }).join('');
+    }
+
+    function searchAddItem(query) {
+        const q = query.toLowerCase();
+        const filtered = q ? allMenuItems.filter(i => i.name.toLowerCase().includes(q)) : allMenuItems;
+        renderAddItemGrid(filtered);
+    }
+
+    function addItemToOrder(item) {
+        if (item.sizes && item.sizes.length > 0) {
+            document.getElementById('addSizeTitle').textContent = item.name;
+            document.getElementById('addSizeOptions').innerHTML = item.sizes
+                .filter(s => s.is_available)
+                .map(size => `
+                    <div class="size-option" onclick="submitAddItem(${item.id}, '${size.size_name}', ${size.base_price})">
+                        <span class="size-name">${size.size_name}</span>
+                        <span class="size-price">${formatCurrency(size.base_price)}</span>
+                    </div>
+                `).join('');
+            document.getElementById('addSizeModal').classList.add('active');
+        } else {
+            submitAddItem(item.id, 'Regular', item.base_price);
+        }
+    }
+
+    async function submitAddItem(menuItemId, size, price) {
+        try {
+            await apiPost(`/orders/${orderId}/items`, {
+                menu_item_id: menuItemId,
+                size: size,
+                quantity: 1,
+                unit_price: price
+            });
+            closeModal('addSizeModal');
+            closeModal('addItemModal');
+            showToast('Item added to order!');
+            loadOrder();
+        } catch (error) {
+            showToast('Error adding item', 'error');
+        }
+    }
+
+    function closeModal(id) {
+        document.getElementById(id).classList.remove('active');
+    }
+
+    loadOrder();
+    setInterval(loadOrder, 15000);
+</script>
+{% endblock %}
+

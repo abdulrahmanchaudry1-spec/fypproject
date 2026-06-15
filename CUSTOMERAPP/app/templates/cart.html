@@ -1,0 +1,74 @@
+{% extends 'base.html' %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-4">
+    <h5 style="font-weight: 800; margin:0;">Your Bag</h5>
+    <a href="{{ url_for('main.index') }}" style="color: var(--primary); text-decoration:none; font-size:0.9rem;">Add
+        more</a>
+</div>
+
+{% if cart_items %}
+<div class="d-flex flex-column gap-3">
+    {% for entry in cart_items %}
+    <div class="card p-2">
+        <div class="d-flex align-items-center">
+            <img src="{{ entry.item.image or 'https://via.placeholder.com/100' }}"
+                style="width: 70px; height: 70px; border-radius: 12px; object-fit: cover;" alt="">
+            <div class="flex-grow-1 ms-3">
+                <h6 class="mb-1" style="font-weight: 700;">{{ entry.item.name }}</h6>
+                {% if entry.size_name %}
+                <small class="text-muted d-block" style="font-size: 0.75rem;">Size: {{ entry.size_name }}</small>
+                {% endif %}
+                <div style="color: var(--primary); font-weight: 700;">Rs. {{ entry.subtotal }}</div>
+            </div>
+
+            <div class="d-flex align-items-center gap-2">
+                <a href="{{ url_for('main.update_cart', cart_key=entry.key, action='remove') }}"
+                    class="btn btn-sm btn-light rounded-circle"
+                    style="width:30px; height:30px; padding:0; display:flex; align-items:center; justify-content:center;">-</a>
+                <span style="font-weight: 600;">{{ entry.quantity }}</span>
+                <a href="{{ url_for('main.update_cart', cart_key=entry.key, action='add') }}"
+                    class="btn btn-sm btn-primary rounded-circle"
+                    style="width:30px; height:30px; padding:0; display:flex; align-items:center; justify-content:center;">+</a>
+            </div>
+        </div>
+    </div>
+    {% endfor %}
+</div>
+
+<!-- Total Summary Code -->
+<div class="mt-5 p-4 rounded-4" style="background: white; box-shadow: 0 -5px 25px rgba(0,0,0,0.05);">
+    <div class="d-flex justify-content-between mb-2">
+        <span class="text-muted">Subtotal</span>
+        <span style="font-weight: 700;">Rs. {{ total }}</span>
+    </div>
+    <div class="d-flex justify-content-between mb-4">
+        <span class="text-muted">Delivery</span>
+        <span style="font-weight: 700;">Free</span>
+    </div>
+    <hr>
+    <div class="d-flex justify-content-between align-items-center">
+        <h5 class="mb-0" style="font-weight: 800;">Total</h5>
+        <h4 class="mb-0" style="color: var(--primary); font-weight: 900;">Rs. {{ total }}</h4>
+    </div>
+    <form action="{{ url_for('main.checkout') }}" method="POST">
+        <div class="mb-3">
+            <label for="address" class="form-label fw-bold">Delivery Address</label>
+            <textarea class="form-control rounded-4" id="address" name="address" rows="3"
+                placeholder="Enter your full delivery address..." required>{{ current_user.address or '' }}</textarea>
+        </div>
+        <button type="submit" class="btn btn-primary w-100 py-3 rounded-4 fw-bold shadow">
+            Checkout on WhatsApp
+        </button>
+    </form>
+</div>
+
+{% else %}
+<div class="text-center py-5">
+    <i class="fas fa-shopping-basket fa-3x text-muted mb-3"></i>
+    <h5>Your bag is empty</h5>
+    <p class="text-muted">Looks like you haven't added anything yet.</p>
+    <a href="{{ url_for('main.index') }}" class="btn btn-primary rounded-pill px-4 mt-2">Start Order</a>
+</div>
+{% endif %}
+{% endblock %}

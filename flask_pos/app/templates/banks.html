@@ -1,0 +1,139 @@
+﻿{% extends "base.html" %}
+{% block title %}Banks - RMS(OT){% endblock %}
+{% block page_title %}Banks{% endblock %}
+{% block content %}
+<div class="mgmt-page">
+  <p class="mgmt-lead">Bank accounts and balances (shared with desktop POS).</p>
+  <div class="mgmt-toolbar">
+    <button type="button" class="btn btn-primary" id="bankAdd">+ Add bank</button>
+    <button type="button" class="btn btn-secondary" id="bankRefresh">Refresh</button>
+  </div>
+  <p class="mgmt-status" id="bankStatus"></p>
+  <div class="table-wrapper mgmt-table-wrap">
+    <table class="data-table mgmt-table">
+      <thead>
+        <tr><th>Name</th><th>Phone</th><th>Opening</th><th>Current balance</th><th></th></tr>
+      </thead>
+      <tbody id="bankBody"></tbody>
+    </table>
+  </div>
+</div>
+
+<div id="bankModalBg" class="mgmt-modal-bg" style="display:none;"></div>
+<div id="bankModal" class="mgmt-modal" style="display:none;">
+  <div class="mgmt-modal-head"><span id="bankModalTitle">Bank</span><button type="button" class="mgmt-modal-x" onclick="bankClose()">&times;</button></div>
+  <div class="mgmt-modal-body">
+    <input type="hidden" id="bankId">
+    <label>Name *</label><input id="bankName" class="mgmt-input-wide">
+    <label>Contact</label><input id="bankContact" class="mgmt-input-wide">
+    <label>Phone</label><input id="bankPhone" class="mgmt-input-wide">
+    <label>Email</label><input id="bankEmail" class="mgmt-input-wide">
+    <label>Address</label><textarea id="bankAddr" rows="2" class="mgmt-input-wide"></textarea>
+    <label>Opening balance</label><input type="number" step="0.01" id="bankOpen" class="mgmt-input-wide" value="0">
+    <label>Current balance</label><input type="number" step="0.01" id="bankCur" class="mgmt-input-wide" value="0">
+    <label>Notes</label><textarea id="bankNotes" rows="2" class="mgmt-input-wide"></textarea>
+    <div class="mgmt-modal-actions">
+      <button type="button" class="btn btn-secondary" onclick="bankClose()">Cancel</button>
+      <button type="button" class="btn btn-primary" id="bankSave">Save</button>
+    </div>
+  </div>
+</div>
+
+<div id="txModalBg" class="mgmt-modal-bg" style="display:none;"></div>
+<div id="txModal" class="mgmt-modal mgmt-modal-wide" style="display:none;">
+  <div class="mgmt-modal-head"><span id="txTitle">Transactions</span><button type="button" class="mgmt-modal-x" onclick="txClose()">&times;</button></div>
+  <div class="mgmt-modal-body"><div id="txBody"></div></div>
+</div>
+{% endblock %}
+{% block scripts %}
+<script>
+function bankClose(){ document.getElementById('bankModalBg').style.display='none'; document.getElementById('bankModal').style.display='none'; }
+function txClose(){ document.getElementById('txModalBg').style.display='none'; document.getElementById('txModal').style.display='none'; }
+async function bankLoad(){
+  document.getElementById('bankStatus').textContent = 'Loading…';
+  const r = await fetch('/api/banks');
+  const d = await r.json();
+  if(!d.ok){ document.getElementById('bankStatus').textContent = d.error; return; }
+  document.getElementById('bankBody').innerHTML = d.banks.map(b => `
+    <tr>
+      <td>${escapeHtml(b.name)}</td>
+      <td>${escapeHtml(b.phone||'')}</td>
+      <td>${(b.opening_balance||0).toFixed(2)}</td>
+      <td><strong>${(b.current_balance||0).toFixed(2)}</strong></td>
+      <td>
+        <button type="button" class="btn btn-sm btn-primary" onclick="bankEdit(${b.id})">Edit</button>
+        <button type="button" class="btn btn-sm btn-secondary" onclick="bankTx(${b.id})">Transactions</button>
+        <button type="button" class="btn btn-sm btn-secondary" onclick="bankDel(${b.id})">Delete</button>
+      </td>
+    </tr>`).join('');
+  document.getElementById('bankStatus').textContent = '';
+}
+function escapeHtml(s){ const x=document.createElement('div'); x.textContent=s; return x.innerHTML; }
+async function bankEdit(id){
+  const r = await fetch('/api/banks/'+id);
+  const d = await r.json();
+  if(!d.ok){ alert(d.error); return; }
+  const b = d.bank;
+  document.getElementById('bankModalTitle').textContent = 'Edit bank';
+  document.getElementById('bankId').value = b.id;
+  document.getElementById('bankName').value = b.name||'';
+  document.getElementById('bankContact').value = b.contact_person||'';
+  document.getElementById('bankPhone').value = b.phone||'';
+  document.getElementById('bankEmail').value = b.email||'';
+  document.getElementById('bankAddr').value = b.address||'';
+  document.getElementById('bankOpen').value = b.opening_balance;
+  document.getElementById('bankCur').value = b.current_balance;
+  document.getElementById('bankNotes').value = b.notes||'';
+  document.getElementById('bankModalBg').style.display='block';
+  document.getElementById('bankModal').style.display='block';
+}
+document.getElementById('bankAdd').onclick = ()=>{
+  document.getElementById('bankModalTitle').textContent = 'New bank';
+  document.getElementById('bankId').value='';
+  ['bankName','bankContact','bankPhone','bankEmail','bankAddr','bankNotes'].forEach(i=>document.getElementById(i).value='');
+  document.getElementById('bankOpen').value=0; document.getElementById('bankCur').value=0;
+  document.getElementById('bankModalBg').style.display='block';
+  document.getElementById('bankModal').style.display='block';
+};
+document.getElementById('bankSave').onclick = async ()=>{
+  const id = document.getElementById('bankId').value;
+  const body = {
+    name: document.getElementById('bankName').value.trim(),
+    contact_person: document.getElementById('bankContact').value,
+    phone: document.getElementById('bankPhone').value,
+    email: document.getElementById('bankEmail').value,
+    address: document.getElementById('bankAddr').value,
+    opening_balance: parseFloat(document.getElementById('bankOpen').value)||0,
+    current_balance: parseFloat(document.getElementById('bankCur').value)||0,
+    notes: document.getElementById('bankNotes').value,
+  };
+  if(!body.name){ alert('Name required'); return; }
+  const url = id ? '/api/banks/'+id : '/api/banks';
+  const r = await fetch(url, { method: id?'PUT':'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(body)});
+  const d = await r.json();
+  if(!d.ok){ alert(d.error); return; }
+  bankClose(); bankLoad();
+};
+async function bankDel(id){ if(!confirm('Delete bank? Linked data may prevent this.')) return;
+  const r = await fetch('/api/banks/'+id, { method:'DELETE' });
+  const d = await r.json();
+  if(!d.ok){ alert(d.error); return; }
+  bankLoad();
+}
+async function bankTx(id){
+  const r0 = await fetch('/api/banks/'+id);
+  const b0 = await r0.json();
+  const name = (b0.ok && b0.bank) ? b0.bank.name : ('#'+id);
+  document.getElementById('txTitle').textContent = 'Transactions — '+name;
+  const r = await fetch('/api/banks/'+id+'/transactions?limit=50');
+  const d = await r.json();
+  if(!d.ok){ alert(d.error); return; }
+  document.getElementById('txBody').innerHTML = '<table class="data-table"><thead><tr><th>Date</th><th>Amount</th><th>Description</th><th>Balance</th></tr></thead><tbody>'+
+    d.transactions.map(t=>`<tr><td>${t.transaction_date||''}</td><td>${(t.amount||0).toFixed(2)}</td><td>${escapeHtml(t.description||'')}</td><td>${(t.remaining_balance||0).toFixed(2)}</td></tr>`).join('')+'</tbody></table>';
+  document.getElementById('txModalBg').style.display='block';
+  document.getElementById('txModal').style.display='block';
+}
+document.getElementById('bankRefresh').onclick = bankLoad;
+document.addEventListener('DOMContentLoaded', bankLoad);
+</script>
+{% endblock %}
